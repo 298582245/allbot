@@ -123,6 +123,7 @@ type Server struct {
 	httpServer                   *http.Server
 	openAPIAccess                atomicOpenAPIAccess
 	openAPIStats                 *openAPIStatsRecorder
+	developerLogs                *developerLogStore
 }
 
 func NewServer(port string, pluginManager *plugin.Manager, router *router.Router, adapterManager *config.AdapterManager, webFS fs.FS) *Server {
@@ -161,6 +162,7 @@ func (s *Server) SetWebChatEmailSender(sender webChatEmailSender) {
 }
 
 func (s *Server) Start() error {
+	s.developerLogs = openDeveloperLogs("developer-logs")
 	mux := http.NewServeMux()
 	s.registerDeveloperRoutes(mux)
 	mux.HandleFunc("/api/login", s.handleLogin)
@@ -346,6 +348,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	var shutdownErr error
 	if server != nil {
 		shutdownErr = server.Shutdown(ctx)
+	}
+	if s.developerLogs != nil {
+		s.developerLogs.close()
 	}
 	if s.openAPIStats != nil {
 		if err := s.openAPIStats.Close(); err != nil {

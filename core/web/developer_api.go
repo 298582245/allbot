@@ -121,10 +121,14 @@ func (s *Server) registerDeveloperRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/developer-apps", s.handleDeveloperApps)
 	mux.HandleFunc("/api/developer-apps/capabilities", s.handleAdminDeveloperCapabilities)
 	mux.HandleFunc("/api/developer-apps/", s.handleDeveloperAppAction)
-	mux.HandleFunc("/api/v1/open-api/token", s.handleDeveloperToken)
-	mux.HandleFunc("/api/v1/capabilities", s.handleDeveloperCapabilities)
-	mux.Handle("/api/v1/mcp", s.mcpHandler(mux))
-	mux.Handle("/api/v1/", s.developerAPIHandler(mux))
+	mux.HandleFunc("GET /api/developer-app-logs", s.handleDeveloperLogs)
+	mux.HandleFunc("GET /api/developer-app-logs/download", s.handleDeveloperLogDownload)
+	mux.HandleFunc("PUT /api/developer-app-logs/settings", s.handleDeveloperLogSettings)
+	mux.HandleFunc("DELETE /api/developer-app-logs", s.handleClearDeveloperLogs)
+	mux.Handle("/api/v1/open-api/token", s.withDeveloperLog(http.HandlerFunc(s.handleDeveloperToken)))
+	mux.Handle("/api/v1/capabilities", s.withDeveloperLog(http.HandlerFunc(s.handleDeveloperCapabilities)))
+	mux.Handle("/api/v1/mcp", s.withDeveloperLog(s.mcpHandler(mux)))
+	mux.Handle("/api/v1/", s.withDeveloperLog(s.developerAPIHandler(mux)))
 }
 
 func (s *Server) handleDeveloperApps(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +269,9 @@ func (s *Server) handleDeveloperToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	app, err := db.GetDeveloperAppByClientID(input.AppKey)
+	if err == nil {
+		setDeveloperLogSubject(r, &developerSubject{app: app})
+	}
 	if err != nil || subtleCompare(hashDeveloperSecret(input.AppSecret), app.SecretHash) == false {
 		s.writeDeveloperError(w, http.StatusUnauthorized, "令牌无效或已过期")
 		return
@@ -285,6 +292,7 @@ func (s *Server) handleDeveloperCapabilities(w http.ResponseWriter, r *http.Requ
 		s.writeDeveloperError(w, status, message)
 		return
 	}
+	setDeveloperLogSubject(r, subject)
 	s.jsonSuccess(w, s.visibleCapabilities(subject))
 }
 
@@ -299,6 +307,7 @@ func (s *Server) developerAPIHandler(internal http.Handler) http.Handler {
 			s.writeDeveloperError(w, status, message)
 			return
 		}
+		setDeveloperLogSubject(r, subject)
 		originalPath := "/api" + strings.TrimPrefix(r.URL.Path, "/api/v1")
 		capability, ok := developerRouteCapability(r.Method, originalPath)
 		if !ok {
@@ -361,10 +370,12 @@ func (s *Server) mcpHandler(internal http.Handler) http.Handler {
 		return server
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 16 << 20})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, status, message := s.authenticateMCP(r.Header.Get("Authorization")); status != 0 {
+		subject, status, message := s.authenticateMCP(r.Header.Get("Authorization"))
+		if status != 0 {
 			s.writeDeveloperError(w, status, message)
 			return
 		}
+		setDeveloperLogSubject(r, subject)
 		handler.ServeHTTP(w, r)
 	})
 }

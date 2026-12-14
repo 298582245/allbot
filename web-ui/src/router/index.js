@@ -69,6 +69,7 @@ const routes = [
       { path: 'payments/orders', name: 'PaymentOrders', component: lazyRoute('PaymentOrders', () => import('@/views/PaymentOrders.vue')), meta: { title: '订单管理' } },
       { path: 'settings', name: 'Settings', component: lazyRoute('Settings', () => import('@/views/Settings.vue')), meta: { title: '系统设置' } },
       { path: 'developer-apps', name: 'DeveloperApps', component: lazyRoute('DeveloperApps', () => import('@/views/DeveloperApps.vue')), meta: { title: '开发者应用' } },
+      { path: 'developer-app-logs', name: 'DeveloperAppLogs', component: lazyRoute('DeveloperAppLogs', () => import('@/views/DeveloperAppLogs.vue')), meta: { title: '应用日志' } },
       { path: 'plugin-panels', name: 'PluginPanels', component: lazyRoute('PluginPanels', () => import('@/views/PluginPanels.vue')), meta: { title: '插件面板' } },
       { path: 'plugin-panels/:pluginId', name: 'PluginPanel', component: lazyRoute('PluginPanel', () => import('@/views/PluginPanel.vue')), meta: { title: '插件面板' } },
       { path: 'plugins/:id/edit', name: 'PluginEditor', component: lazyRoute('PluginEditor', () => import('@/views/PluginEditor.vue')), meta: { title: '编辑插件代码' } }

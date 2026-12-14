@@ -8,6 +8,7 @@
             <div class="subtitle">{{ platforms.length }} 个适配器定义</div>
           </div>
           <div class="header-actions">
+            <el-segmented v-model="typeFilter" :options="typeOptions" aria-label="适配器类型" />
             <el-input v-model="keyword" class="search-input" clearable placeholder="搜索名称、ID、运行时或作者" />
             <el-button @click="importVisible = true"><el-icon><Upload /></el-icon>导入适配器</el-button>
             <el-button type="primary" @click="openCreate">
@@ -156,6 +157,12 @@ const loading = ref(false)
 const saving = ref(false)
 const importSaving = ref(false)
 const keyword = ref('')
+const typeFilter = ref('all')
+const typeOptions = [
+  { label: '全部', value: 'all' },
+  { label: '内置', value: 'builtin' },
+  { label: '自定义', value: 'custom' }
+]
 const currentPage = ref(1)
 const pageSize = 9
 const platforms = ref([])
@@ -212,11 +219,19 @@ const rules = {
 
 const filteredPlatforms = computed(() => {
   const query = keyword.value.trim().toLowerCase()
-  const items = platforms.value.filter(item => !query || [item.platform, item.display_name, item.version, item.runtime, item.author, item.description].filter(Boolean).join(' ').toLowerCase().includes(query))
-  return items.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || String(a.display_name || a.platform).localeCompare(String(b.display_name || b.platform)))
+  const items = platforms.value.filter(item => {
+    const type = item.custom ? 'custom' : 'builtin'
+    if (typeFilter.value !== 'all' && typeFilter.value !== type) return false
+    return !query || [item.platform, item.display_name, item.version, item.runtime, item.author, item.description].filter(Boolean).join(' ').toLowerCase().includes(query)
+  })
+  return items.sort((left, right) =>
+    Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) ||
+    Number(Boolean(left.custom)) - Number(Boolean(right.custom)) ||
+    String(left.display_name || left.platform).localeCompare(String(right.display_name || right.platform))
+  )
 })
 const pageItems = computed(() => filteredPlatforms.value.slice((currentPage.value - 1) * pageSize, currentPage.value * pageSize))
-watch(keyword, () => { currentPage.value = 1 })
+watch([keyword, typeFilter], () => { currentPage.value = 1 })
 watch(filteredPlatforms, () => { if (currentPage.value > Math.max(1, Math.ceil(filteredPlatforms.value.length / pageSize))) currentPage.value = 1 })
 watch(() => form.runtime, runtime => {
   if (!form.runtime_profile) return
@@ -412,5 +427,6 @@ onMounted(() => { loadPlatforms(); loadRuntimeProfiles() })
 </script>
 
 <style scoped>
+.page-header,.header-actions{flex-wrap:wrap}
 .adapter-management,.page-shell{width:100%;height:100%;min-height:0;display:flex;flex-direction:column}.page-card{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}.page-card :deep(.el-card__body){flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:hidden}.page-header{display:flex;justify-content:space-between;align-items:center;gap:16px}.title{font-size:18px;font-weight:600}.subtitle{margin-top:6px;color:#909399;font-size:13px}.header-actions{display:flex;align-items:center;gap:10px}.search-input{width:280px}.adapter-content{flex:1;min-height:0;overflow:auto;padding-right:2px}.adapter-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}.adapter-card{min-height:204px}.adapter-card.pinned{border-color:#e6a23c}.card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.identity{min-width:0}.adapter-name{overflow-wrap:anywhere;font-size:16px;font-weight:600;color:#303133}.adapter-id{margin-top:5px;color:#909399;font-size:12px;overflow-wrap:anywhere}.metadata-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:18px}.metadata-grid>div{min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13px;overflow-wrap:anywhere}.meta-label{color:#909399;font-size:12px}.meta-value{overflow-wrap:anywhere}.description{min-height:20px;margin-top:12px;color:#606266;font-size:13px;line-height:1.45;overflow-wrap:anywhere}.capabilities-block{display:flex;flex-direction:column;gap:6px;margin-top:12px}.capability-tags{display:flex;flex-wrap:wrap;gap:6px}.empty-capabilities{color:#909399;font-size:13px}.capability-editor{width:100%;min-width:0}.capability-editor :deep(.el-checkbox-group){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px}.card-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px;padding-top:10px;border-top:1px solid #ebeef5}.card-actions .el-button{margin-left:0}.readonly-tag{margin-left:auto}.field-help{margin-top:4px;color:#909399;font-size:12px;line-height:1.45}.import-actions{display:flex;flex-wrap:wrap;gap:8px}.import-summary{display:grid;gap:8px;margin:14px 0}.import-summary>div{display:flex;gap:12px;align-items:center;overflow-wrap:anywhere}.import-diagnostics{display:grid;gap:8px;margin:12px 0}.import-diagnostic{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}.import-diagnostic code{color:#909399;overflow-wrap:anywhere}.code-editor{display:flex;flex-direction:column;gap:8px}.code-file{color:#606266;font-size:13px}.code-editor :deep(textarea){min-height:min(62vh,720px)!important;font-family:Consolas,'Courier New',monospace;font-size:13px;line-height:1.55;tab-size:2}@media(max-width:768px){.page-shell{height:calc(100dvh - 52px - 76px - 24px);overflow:hidden}.page-card{height:100%;border-radius:10px}.page-header{align-items:stretch;flex-direction:column;gap:10px}.title{font-size:16px}.subtitle{display:none}.header-actions{width:100%;align-items:stretch;flex-direction:column}.search-input,.header-actions .el-button{width:100%;margin-left:0}.adapter-grid{grid-template-columns:minmax(0,1fr);gap:12px}.adapter-card{min-height:auto}.metadata-grid{margin-top:14px}.capability-editor :deep(.el-checkbox-group){grid-template-columns:minmax(0,1fr)}}
 </style>

@@ -7,6 +7,12 @@ export const createDeveloperApp = (data) => request({ url: '/developer-apps', me
 export const updateDeveloperApp = (id, data) => request({ url: `/developer-apps/${id}/permissions`, method: 'put', data })
 export const resetDeveloperAppSecret = (id) => request({ url: `/developer-apps/${id}/secret`, method: 'post' })
 export const deleteDeveloperApp = (id) => request({ url: `/developer-apps/${id}/delete`, method: 'delete' })
+export const getDeveloperLogs = (params) => request({ url: '/developer-app-logs', method: 'get', params })
+export const saveDeveloperLogSettings = (data) => request({ url: '/developer-app-logs/settings', method: 'put', data })
+export const clearDeveloperLogs = () => request({ url: '/developer-app-logs', method: 'delete', params: { all: true } })
+export const downloadDeveloperLogs = (params) => request({
+  url: '/developer-app-logs/download', method: 'get', params, responseType: 'blob', silent: true, timeout: 600000
+})
 
 const webChatRequest = async (path, options = {}) => {
   if (isDemoMode) return demoWebChatRequest(path, options)

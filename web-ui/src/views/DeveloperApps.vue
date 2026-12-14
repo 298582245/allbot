@@ -44,8 +44,9 @@
           <el-table-column prop="lastUsedAt" label="最近使用" min-width="175">
             <template #default="{ row }">{{ formatTime(row.lastUsedAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" fixed="right" width="230">
+          <el-table-column label="操作" fixed="right" width="260">
             <template #default="{ row }">
+              <el-button link type="primary" @click="$router.push({ name: 'DeveloperAppLogs', query: { app_id: row.id } })">日志</el-button>
               <el-button link type="primary" @click="openEdit(row)">权限</el-button>
               <el-button link type="warning" @click="resetSecret(row)">重置 Secret</el-button>
               <el-button link type="danger" @click="removeApp(row)">删除</el-button>

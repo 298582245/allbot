@@ -243,6 +243,10 @@
             <el-icon><Key /></el-icon>
             <span>开发者应用</span>
           </el-menu-item>
+          <el-menu-item index="/developer-app-logs">
+            <el-icon><Document /></el-icon>
+            <span>应用日志</span>
+          </el-menu-item>
         </el-sub-menu>
       </el-menu>
     </el-aside>
@@ -565,6 +569,7 @@ const baseMoreMobileNavItems = [
   { path: "/dependencies", title: "依赖管理", icon: Box },
   { path: "/runtime-profiles", title: "运行环境", icon: Setting },
   { path: "/logs", title: "日志查看", icon: Document },
+  { path: "/developer-app-logs", title: "应用日志", icon: Document },
 ];
 const moreMobileNavItems = computed(() => baseMoreMobileNavItems);
 const isMoreActive = computed(() =>
