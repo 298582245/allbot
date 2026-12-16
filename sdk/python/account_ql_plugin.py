@@ -495,6 +495,7 @@ class AccountQLPlugin:
         if not ctx.is_admin() and ctx.meta("fake") != "true":
             await ctx.reply(f"❌{self.prefix}CK检测仅平台管理员或定时任务可用。")
             return
+        await ctx.reply(f"正在进行【{self.prefix}】CK检测")
         checker = self.account.get("check_ck") or self.account.get("checkCk")
         result = await self.store(ctx).scan_ck_status(env_name=self.env_name, checker=checker, title=f"{self.prefix} CK", message=lambda account, state: f"【{self.prefix}CK提醒】{self.account_name(account)} {state.get('reason') or 'CK 已失效'}，请发送【{self.prefix}登录】重新登录或更新 CK。")
         await ctx.reply(f"✅{self.prefix}CK检测完成：账号 {result.get('accounts')} 个，正常 {result.get('valid')} 个，失效 {result.get('invalid')} 个，通知 {result.get('notified')} 个，异常 {result.get('errors')} 个。")
@@ -503,6 +504,7 @@ class AccountQLPlugin:
         if not ctx.is_admin() and ctx.meta("fake") != "true":
             await ctx.reply(f"❌{self.prefix}过期检测仅平台管理员或定时任务可用。")
             return
+        await ctx.reply(f"正在进行【{self.prefix}】授权过期检测")
         notify_days = parse_days(ctx.config("expire_notify_days", "7,3,1,0"))
         delete_after_days = parse_int(ctx.config("expire_delete_after_days", -1), -1)
         result = await self.store(ctx).scan_expirations(
@@ -666,14 +668,16 @@ class AccountStore:
         return await self.list(**{**options, "scope": "all"})
 
     async def delete(self, account_id: Any, **options: Any) -> bool:
-        self.ctx._request({
+        result = self.ctx._request({
             "action": "account_delete",
             "table_name": str(options.get("table_name") or options.get("tableName") or self.table_name),
             "scope": str(options.get("scope") or "mine"),
             "id": int(account_id or 0),
             "union_id": str(options.get("union_id") or options.get("unionId") or self.ctx.union_id),
         }, "account_response")
-        return True
+        if isinstance(result, dict) and "deleted" in result:
+            return int(result.get("deleted") or 0) > 0
+        return result is not False
 
     async def scan_expirations(self, **options: Any) -> Dict[str, int]:
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -687,7 +691,7 @@ class AccountStore:
                 created_at = parse_time(str(account.get("created_at") or account.get("createdAt") or ""))
                 days_since_created = None if is_min_time(created_at) else max(0, int((now - created_at).total_seconds() // 86400))
                 unauthorized_expired = delete_after_days >= 0 and days_since_created is not None and days_since_created >= delete_after_days
-                if options.get("notify", True) is not False:
+                if not unauthorized_expired and options.get("notify", True) is not False:
                     message = options.get("unauthorized_message") or options.get("unauthorizedMessage")
                     text = await maybe_await(message(account, {"days_since_created": days_since_created}) if callable(message) else f"【{options.get('title') or '账号授权'}提醒】{self.account_name(account)} 尚未授权。")
                     if await self.notify_account(account, text):
@@ -695,8 +699,8 @@ class AccountStore:
                 elif not unauthorized_expired:
                     result["skipped"] += 1
                 if unauthorized_expired and options.get("delete_expired", options.get("deleteExpired", True)) is not False:
-                    await self.delete(account.get("id"), scope="all", union_id=account.get("union_id") or account.get("unionId"))
-                    result["deleted"] += 1
+                    if await self.delete(account.get("id"), scope="all", union_id=account.get("union_id") or account.get("unionId")):
+                        result["deleted"] += 1
                 continue
             expires_time = parse_time(expires_at)
             if is_min_time(expires_time):
@@ -707,14 +711,14 @@ class AccountStore:
             # explicitly when reminders are needed after expiration.
             notify_matched = days_left in notify_days
             should_delete = delete_after_days >= 0 and (now - expires_time).total_seconds() >= delete_after_days * 86400
-            if (notify_matched or should_delete) and options.get("notify", True) is not False:
+            if notify_matched and not should_delete and options.get("notify", True) is not False:
                 message = options.get("message")
                 text = await maybe_await(message(account, {"days_left": days_left, "expires_at": expires_at}) if callable(message) else f"{options.get('title') or '账号授权'} {'将在 ' + str(days_left) + ' 天后过期' if days_left >= 0 else '已过期'}")
                 if await self.notify_account(account, text):
                     result["notified"] += 1
             if should_delete and options.get("delete_expired", options.get("deleteExpired", True)) is not False:
-                await self.delete(account.get("id"), scope="all", union_id=account.get("union_id") or account.get("unionId"))
-                result["deleted"] += 1
+                if await self.delete(account.get("id"), scope="all", union_id=account.get("union_id") or account.get("unionId")):
+                    result["deleted"] += 1
         return result
 
     def account_name(self, account: Dict[str, Any]) -> str:

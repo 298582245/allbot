@@ -96,6 +96,53 @@ test('expiration day zero does not repeat after expiration', async () => {
   assert.equal(result.deleted, 0);
 });
 
+test('expiration cleanup does not notify and reports only rows actually deleted', async () => {
+  const account = {
+    id: 1,
+    account_name: '账号1',
+    created_at: new Date(Date.now() - 10 * 86400000).toISOString()
+  };
+  const plugin = makePlugin();
+  const sent = [];
+  const deleted = [];
+  const ctx = makeCtx({ accounts: [account] });
+  ctx._request = async (action) => {
+    if (action.action === 'account_list') return [account];
+    if (action.action === 'account_delete') {
+      deleted.push(action.id);
+      return { deleted: action.id === 1 ? 1 : 0 };
+    }
+    throw new Error(`unexpected action: ${action.action}`);
+  };
+  ctx.sendMessage = async (message) => { sent.push(message); };
+
+  const result = await plugin.store(ctx).scanExpirations({
+    notifyDays: [0],
+    deleteAfterDays: 7
+  });
+
+  assert.equal(result.notified, 0);
+  assert.equal(result.deleted, 1);
+  assert.deepEqual(deleted, [1]);
+  assert.equal(sent.length, 0);
+});
+
+test('manual CK and expiration checks reply with progress before completion', async () => {
+  const plugin = makePlugin({}, { checkCk: async () => ({ valid: true }) });
+  const ctx = makeCtx();
+  ctx.isAdmin = () => true;
+
+  await plugin.checkCk(ctx, plugin.helpers(ctx));
+  await plugin.checkExpirations(ctx, plugin.helpers(ctx));
+
+  assert.deepEqual(ctx.calls.replies, [
+    '正在进行【测试】CK检测',
+    '✅测试CK检测完成：账号 0 个，正常 0 个，失效 0 个，通知 0 个，异常 0 个。',
+    '正在进行【测试】授权过期检测',
+    '✅测试过期检测完成：账号 0 个，通知 0 个，删除 0 个，跳过 0 个。'
+  ]);
+});
+
 test('ensureSchedules uses task count as default maxCount', async () => {
   const plugin = new AccountQLPlugin({
     prefix: '测试',

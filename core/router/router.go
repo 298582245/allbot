@@ -1186,10 +1186,11 @@ func (r *Router) callPlugin(plugin *types.Plugin, msg *types.Message) error {
 			}
 			return plugincore.PluginUserResult{Success: true, Data: items}
 		case "account_delete":
-			if err := database.DeletePluginAccount(pluginID, action.TableName, action.ID, accountUnionID, scopeAll); err != nil {
+			deleted, err := database.DeletePluginAccount(pluginID, action.TableName, action.ID, accountUnionID, scopeAll)
+			if err != nil {
 				return plugincore.PluginUserResult{Success: false, Error: err.Error()}
 			}
-			return plugincore.PluginUserResult{Success: true, Data: true}
+			return plugincore.PluginUserResult{Success: true, Data: map[string]interface{}{"deleted": deleted}}
 		default:
 			return plugincore.PluginUserResult{Success: false, Error: "未知账号动作"}
 		}

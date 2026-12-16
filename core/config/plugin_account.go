@@ -141,13 +141,13 @@ func (d *Database) ListPluginAccounts(pluginID string, query PluginAccountQuery)
 	return items, rows.Err()
 }
 
-func (d *Database) DeletePluginAccount(pluginID, storeName string, id int64, unionID string, all bool) error {
+func (d *Database) DeletePluginAccount(pluginID, storeName string, id int64, unionID string, all bool) (int64, error) {
 	tableName, err := pluginAccountTableName(pluginID, storeName)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if err := d.ensurePluginAccountTable(pluginID, tableName); err != nil {
-		return err
+		return 0, err
 	}
 	query := fmt.Sprintf(`DELETE FROM %s WHERE plugin_id = ? AND id = ?`, quoteIdentifier(tableName))
 	args := []interface{}{strings.TrimSpace(pluginID), id}
@@ -155,8 +155,12 @@ func (d *Database) DeletePluginAccount(pluginID, storeName string, id int64, uni
 		query += ` AND union_id = ?`
 		args = append(args, strings.TrimSpace(unionID))
 	}
-	_, err = d.db.Exec(query, args...)
-	return err
+	result, err := d.db.Exec(query, args...)
+	if err != nil {
+		return 0, err
+	}
+	deleted, err := result.RowsAffected()
+	return deleted, err
 }
 
 func normalizePluginAccount(item *PluginAccount) error {
@@ -260,19 +264,25 @@ func (d *Database) migratePluginAccountsToCustomTable(pluginID, tableName string
 	if err := d.ensurePluginAccountBaseTableColumns(); err != nil {
 		return err
 	}
-	var count int
-	if err := d.db.QueryRow(fmt.Sprintf(`SELECT COUNT(1) FROM %s WHERE plugin_id = ?`, quoteIdentifier(tableName)), strings.TrimSpace(pluginID)).Scan(&count); err != nil {
+	// Move legacy rows instead of copying them. Keeping the source rows caused
+	// deleted accounts to be imported again whenever the custom table became
+	// empty and was accessed for the next query.
+	_, err := d.db.Exec(fmt.Sprintf(`
+		INSERT INTO %s (plugin_id, union_id, platform, user_id, account_name, env_name, env_value, remark, status, metadata, expires_at, created_at, updated_at)
+		SELECT legacy.plugin_id, legacy.union_id, legacy.platform, legacy.user_id, legacy.account_name, legacy.env_name, legacy.env_value, legacy.remark, legacy.status, legacy.metadata, legacy.expires_at, legacy.created_at, legacy.updated_at
+		FROM plugin_accounts AS legacy
+		WHERE legacy.plugin_id = ?
+		  AND NOT EXISTS (
+			SELECT 1 FROM %s AS current
+			WHERE current.plugin_id = legacy.plugin_id
+			  AND current.env_name = legacy.env_name
+			  AND current.env_value = legacy.env_value
+		  )
+	`, quoteIdentifier(tableName), quoteIdentifier(tableName)), strings.TrimSpace(pluginID))
+	if err != nil {
 		return err
 	}
-	if count > 0 {
-		return nil
-	}
-	_, err := d.db.Exec(fmt.Sprintf(`
-		INSERT INTO %s (id, plugin_id, union_id, platform, user_id, account_name, env_name, env_value, remark, status, metadata, expires_at, created_at, updated_at)
-		SELECT id, plugin_id, union_id, platform, user_id, account_name, env_name, env_value, remark, status, metadata, expires_at, created_at, updated_at
-		FROM plugin_accounts
-		WHERE plugin_id = ?
-	`, quoteIdentifier(tableName)), strings.TrimSpace(pluginID))
+	_, err = d.db.Exec(`DELETE FROM plugin_accounts WHERE plugin_id = ?`, strings.TrimSpace(pluginID))
 	return err
 }
 

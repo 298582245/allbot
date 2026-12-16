@@ -440,6 +440,7 @@ class AccountQLPlugin {
 
   async checkCk(ctx, helpers) {
     if (!ctx.isAdmin() && ctx.meta('fake') !== 'true') return ctx.reply(`❌${this.prefix}CK检测仅平台管理员或定时任务可用。`);
+    await ctx.reply(`正在进行【${this.prefix}】CK检测`);
     const result = await this.scanCk(ctx, await helpers.listAll({ status: 'active' }));
     return ctx.reply(`✅${this.prefix}CK检测完成：账号 ${result.accounts} 个，正常 ${result.valid} 个，失效 ${result.invalid} 个，通知 ${result.notified} 个，异常 ${result.errors} 个。`);
   }
@@ -466,6 +467,7 @@ class AccountQLPlugin {
 
   async checkExpirations(ctx, helpers) {
     if (!ctx.isAdmin() && ctx.meta('fake') !== 'true') return ctx.reply(`❌${this.prefix}过期检测仅平台管理员或定时任务可用。`);
+    await ctx.reply(`正在进行【${this.prefix}】授权过期检测`);
     const notifyDays = parseDays(ctx.config('expire_notify_days', '7,3,1,0'));
     const deleteAfterDays = Number(ctx.config('expire_delete_after_days', -1));
     const result = await this.store(ctx).scanExpirations({
@@ -589,14 +591,17 @@ class AccountStore {
   }
 
   async delete(id, options = {}) {
-    await this.ctx._request({
+    const result = await this.ctx._request({
       action: 'account_delete',
       table_name: String(options.tableName || options.table_name || this.tableName || ''),
       scope: String(options.scope || 'mine'),
       id: Number(id || 0),
       union_id: String(options.unionId || options.union_id || this.ctx.unionId || '')
     }, 'account_response');
-    return true;
+    if (result && typeof result === 'object' && Object.prototype.hasOwnProperty.call(result, 'deleted')) {
+      return Number(result.deleted) > 0;
+    }
+    return result !== false;
   }
 
   async scanExpirations(options = {}) {
@@ -610,15 +615,14 @@ class AccountStore {
       if (!expiresAt) {
         const createdTime = new Date(account.created_at || account.createdAt || '').getTime();
         const unauthorizedExpired = deleteAfterDays >= 0 && Number.isFinite(createdTime) && now - createdTime >= deleteAfterDays * 86400000;
-        if (options.notify !== false) {
+        if (!unauthorizedExpired && options.notify !== false) {
           const text = typeof options.unauthorizedMessage === 'function' ? options.unauthorizedMessage(account, { daysSinceCreated: Number.isFinite(createdTime) ? Math.floor((now - createdTime) / 86400000) : null }) : `【${options.title || '账号授权'}提醒】${account.account_name || '账号'} 尚未授权。`;
           if (await this.notifyAccount(account, text)) result.notified++;
         } else if (!unauthorizedExpired) {
           result.skipped++;
         }
         if (unauthorizedExpired && options.deleteExpired !== false && options.delete_expired !== false) {
-          await this.delete(account.id, { scope: 'all', unionId: account.union_id || account.unionId });
-          result.deleted++;
+          if (await this.delete(account.id, { scope: 'all', unionId: account.union_id || account.unionId })) result.deleted++;
         }
         continue;
       }
@@ -629,13 +633,12 @@ class AccountStore {
       // explicitly when reminders are needed after expiration.
       const notifyMatched = notifyDays.includes(daysLeft);
       const shouldDelete = deleteAfterDays >= 0 && now - expiresTime >= deleteAfterDays * 86400000;
-      if ((notifyMatched || shouldDelete) && options.notify !== false) {
+      if (notifyMatched && !shouldDelete && options.notify !== false) {
         const text = typeof options.message === 'function' ? options.message(account, { daysLeft, expiresAt }) : `${options.title || '账号授权'} ${daysLeft >= 0 ? `将在 ${daysLeft} 天后过期` : '已过期'}`;
         if (await this.notifyAccount(account, text)) result.notified++;
       }
       if (shouldDelete && options.deleteExpired !== false && options.delete_expired !== false) {
-        await this.delete(account.id, { scope: 'all', unionId: account.union_id || account.unionId });
-        result.deleted++;
+        if (await this.delete(account.id, { scope: 'all', unionId: account.union_id || account.unionId })) result.deleted++;
       }
     }
     return result;
