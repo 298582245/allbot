@@ -329,7 +329,7 @@ func (s *Service) waitEpay(req WaitPayRequest, settings config.PaymentSettings, 
 	}
 	ch, cancel := DefaultWaitHub.Register(order.OrderNo)
 	defer cancel()
-	providerOrder, err := provider.CreateOrder(ProviderCreateRequest{OrderNo: order.OrderNo, Subject: epaySubmitSubject(settings, req.Subject), AmountCents: amountCents, Method: method.Code, NotifyURL: notifyURL, ReturnURL: returnURL})
+	providerOrder, err := provider.CreateOrder(ProviderCreateRequest{OrderNo: order.OrderNo, Subject: epaySubmitSubject(settings, req.Subject, req.UnionID, order.OrderNo), AmountCents: amountCents, Method: method.Code, NotifyURL: notifyURL, ReturnURL: returnURL})
 	if err != nil {
 		_ = s.database.UpdatePaymentOrderStatus(order.OrderNo, "failed", "第三方下单失败", map[string]string{"error": err.Error()})
 		return PaymentResult{Status: "failed", OrderNo: order.OrderNo, Provider: "epay", Method: method.Code, Subject: req.Subject, AmountCents: amountCents, PointsAmount: pointsAmount, Message: err.Error()}, err
@@ -732,9 +732,13 @@ func sendEpayQRCodeImage(baseURL string, result PaymentResult, io Interaction) e
 	return io.SendImage(imageURL)
 }
 
-func epaySubmitSubject(settings config.PaymentSettings, fallback string) string {
+func epaySubmitSubject(settings config.PaymentSettings, fallback, unionID, orderNo string) string {
 	if subject := strings.TrimSpace(settings.EpaySubmitSubject); subject != "" {
-		return subject
+		return strings.NewReplacer(
+			"{{userId}}", unionID,
+			"{{order}}", orderNo,
+			"{{msg}}", fallback,
+		).Replace(subject)
 	}
 	return strings.TrimSpace(fallback)
 }

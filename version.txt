@@ -8,6 +8,7 @@ AllBot v1.0.7
 5. 新增使用nodejs/python实现自定义适配器
 6. 新增开发者应用日志
 7. 修复qinglongSDK部分问题
+8. 易支付新增变量{{userId}}、{{order}}、{{msg}}，分别代表用户的UnionID、allbot的支付订单号、插件内置的标题
 
 AllBot v1.0.6
 1. 新增插件控制支持仅管理员

@@ -111,7 +111,7 @@
           </el-form-item>
           <el-form-item label="提交标题">
             <el-input v-model="paymentSettings.epay_submit_subject" maxlength="128" placeholder="留空则使用插件传入的支付标题" :disabled="epayDisabled" />
-            <span class="hint">配置后提交给易支付的商品名称会使用这里的标题，本地订单仍保留插件标题</span>
+            <span class="hint">配置后提交给易支付的商品名称会使用这里的标题，本地订单仍保留插件标题。支持 <code v-pre>{{userId}}</code>（UnionID）、<code v-pre>{{order}}</code>（allbot 支付订单号）、<code v-pre>{{msg}}</code>（插件内置标题）变量。</span>
           </el-form-item>
         </section>
 
