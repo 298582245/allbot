@@ -24,6 +24,9 @@
           <el-form-item label="修改密码">
             <el-button type="primary" @click="showPasswordDialog">修改密码</el-button>
           </el-form-item>
+          <el-form-item label="登录会话">
+            <el-button type="danger" plain @click="handleLogoutAll">退出所有设备</el-button>
+          </el-form-item>
           <el-form-item label="安全访问入口">
             <el-switch v-model="form.access_code_enabled" />
             <span class="hint">{{ form.access_code_enabled ? '启用' : '禁用' }}，开启后登录页需要输入访问码才能继续登录</span>
@@ -412,10 +415,24 @@ const handleChangePassword = async () => {
       old_password: passwordForm.oldPassword,
       new_password: passwordForm.newPassword
     })
-    ElMessage.success('设置已保存')
+    ElMessage.success('密码已修改，请重新登录')
     passwordDialogVisible.value = false
     await authStore.logout()
   })
+}
+
+const handleLogoutAll = async () => {
+  try {
+    await ElMessageBox.confirm('退出后所有设备都需要重新登录，是否继续？', '退出所有设备', {
+      confirmButtonText: '退出所有设备',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await request.post('/logout-all')
+    await authStore.logout({ callApi: false })
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') throw error
+  }
 }
 
 const handleSave = async () => {

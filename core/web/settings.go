@@ -70,5 +70,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		s.jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	s.revokeAllAdminSessions()
+	s.clearSessionCookie(w, r)
 	s.jsonResponse(w, map[string]interface{}{"message": "密码已修改"})
 }

@@ -353,6 +353,7 @@ function handleRequest(request) {
   if (segments[0] === 'replies' && method === 'delete') { demoState.replies = demoState.replies.filter((item) => String(item.id) !== id); return { ok: true } }
   if (path === '/settings' && method === 'get') return { auto_load_plugins: true, access_enabled: false, access_code: '', ...clone(demoState.settings) }
   if (path === '/settings' && method === 'put') { Object.assign(demoState.settings, data); return clone(demoState.settings) }
+  if (path === '/logout-all' && method === 'post') return { message: '已退出所有设备' }
   if (path === '/payments/settings' && method === 'get') return clone(demoState.paymentSettings)
   if (path === '/payments/settings' && ['put', 'post'].includes(method)) { Object.assign(demoState.paymentSettings, data); return clone(demoState.paymentSettings) }
   if (path === '/payments/orders') return { items: [{ order_no: 'DEMO202610130001', provider: 'epay', status: 'paid', amount_cents: 990, points_amount: 99, created_at: now(), union_id: 'demo_user_001' }], total: 1 }

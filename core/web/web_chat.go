@@ -1,10 +1,12 @@
 package web
 
 import (
+	"bytes"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/smtp"
@@ -14,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/allbot/allbot/core/adapter"
 	"github.com/allbot/allbot/core/adapter/_registry"
@@ -24,6 +27,11 @@ import (
 )
 
 const webChatCookieName = "allbot_web_chat_session"
+
+const (
+	webChatJSONRequestBodyLimit = 64 << 10
+	webChatMessageRuneLimit     = 8000
+)
 
 type webChatEmailSender interface {
 	SendWebChatCode(to, code string) error
@@ -42,6 +50,19 @@ var defaultWebChatLimiter = &webChatRateLimiter{events: map[string][]time.Time{}
 
 func (s *Server) handleWebChatAPI(w http.ResponseWriter, r *http.Request) {
 	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/open/web-chat"), "/")
+	if r.Method == http.MethodPost && path != "images" {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, webChatJSONRequestBodyLimit))
+		if err != nil {
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				s.jsonError(w, "请求内容过大", http.StatusRequestEntityTooLarge)
+				return
+			}
+			s.jsonError(w, "请求数据无效", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
 	switch path {
 	case "email-code":
 		s.handleWebChatEmailCode(w, r)
@@ -258,6 +279,10 @@ func (s *Server) handleWebChatLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Login, Password string }
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		s.jsonError(w, "请求数据无效", http.StatusBadRequest)
+		return
+	}
+	if len(req.Login) > 254 || len(req.Password) > 128 {
+		s.jsonError(w, "账号或密码长度无效", http.StatusBadRequest)
 		return
 	}
 	key := "login:" + s.webChatClientIP(r) + ":" + strings.ToLower(strings.TrimSpace(req.Login))
@@ -628,6 +653,10 @@ func (s *Server) handleWebChatSendMessage(w http.ResponseWriter, r *http.Request
 	content := strings.TrimSpace(req.Content)
 	if content == "" {
 		s.jsonError(w, "消息内容不能为空", http.StatusBadRequest)
+		return
+	}
+	if utf8.RuneCountInString(content) > webChatMessageRuneLimit {
+		s.jsonError(w, "消息内容不能超过 8000 个字符", http.StatusBadRequest)
 		return
 	}
 	saved, err := s.runtimeDatabase().SaveWebChatMessage(&config.WebChatMessage{UserID: session.User.UserID, Direction: "in", MessageType: "text", Content: content, Target: "user_" + session.User.UserID, PluginID: pluginID})

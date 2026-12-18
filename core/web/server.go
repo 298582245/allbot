@@ -167,6 +167,7 @@ func (s *Server) Start() error {
 	s.registerDeveloperRoutes(mux)
 	mux.HandleFunc("/api/login", s.handleLogin)
 	mux.HandleFunc("/api/logout", s.handleLogout)
+	mux.HandleFunc("/api/logout-all", s.handleLogoutAll)
 	mux.HandleFunc("/api/open/payments/notify/epay", s.handlePaymentNotifyEpay)
 	mux.HandleFunc("/api/open/payments/return/epay", s.handlePaymentReturnEpay)
 	mux.HandleFunc("/api/open/payments/qrcode/", s.handlePaymentQRCode)
@@ -373,6 +374,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.jsonError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	limiter := s.loginLimiterForRequest()
+	ipKey := adminLoginIPKey(r)
+	if allowed, retryAfter := limiter.allowRequest(ipKey); !allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryAfter.Seconds()))))
+		s.jsonError(w, "登录请求过于频繁", http.StatusTooManyRequests)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
 	var req struct{ Username, Password string }
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -381,7 +389,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Username = strings.TrimSpace(req.Username)
 	loginKey := adminLoginKey(r, req.Username)
-	if blocked, retryAfter := s.loginLimiterForRequest().blocked(loginKey); blocked {
+	if blocked, retryAfter := limiter.blocked(loginKey); blocked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
+		s.jsonError(w, "Too many login attempts", http.StatusTooManyRequests)
+		return
+	}
+	if blocked, retryAfter := limiter.blockedIP(ipKey); blocked {
 		w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
 		s.jsonError(w, "Too many login attempts", http.StatusTooManyRequests)
 		return
@@ -391,17 +404,31 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.jsonError(w, "读取管理员配置失败", http.StatusInternalServerError)
 		return
 	}
+	if req.Username != username || req.Password == "" {
+		limiter.recordFailure(loginKey)
+		limiter.recordFailure(ipKey)
+		s.jsonError(w, "Invalid credentials", http.StatusUnauthorized)
+		return
+	}
+	if !limiter.tryPasswordCheck() {
+		w.Header().Set("Retry-After", "1")
+		s.jsonError(w, "登录请求过于频繁", http.StatusTooManyRequests)
+		return
+	}
 	ok, err := s.adapterManager.GetDatabase().VerifyAdminPassword(req.Password)
+	limiter.releasePasswordCheck()
 	if err != nil {
 		s.jsonError(w, "校验管理员密码失败", http.StatusInternalServerError)
 		return
 	}
-	if req.Username != username || !ok {
-		s.loginLimiterForRequest().recordFailure(loginKey)
+	if !ok {
+		limiter.recordFailure(loginKey)
+		limiter.recordFailure(ipKey)
 		s.jsonError(w, "Invalid credentials", http.StatusUnauthorized)
 		return
 	}
-	s.loginLimiterForRequest().clear(loginKey)
+	limiter.clear(loginKey)
+	limiter.clear(ipKey)
 	token, csrfToken, err := s.createAdminSession()
 	if err != nil {
 		s.jsonError(w, "创建登录会话失败", http.StatusInternalServerError)
@@ -1759,6 +1786,23 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	s.clearSessionCookie(w, r)
 	s.jsonResponse(w, map[string]bool{"success": true})
+}
+
+// handleLogoutAll revokes every active admin session on this server.
+func (s *Server) handleLogoutAll(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		s.jsonError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.revokeAllAdminSessions()
+	s.clearSessionCookie(w, r)
+	s.jsonResponse(w, map[string]string{"message": "已退出所有设备"})
+}
+
+func (s *Server) revokeAllAdminSessions() {
+	s.sessionMu.Lock()
+	clear(s.sessions)
+	s.sessionMu.Unlock()
 }
 
 // accessCodeConfig 读取访问码开关与码值，读取失败时按未开启处理，避免误锁后台。

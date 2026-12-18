@@ -141,6 +141,32 @@ func TestLogoutClearsSessionCookie(t *testing.T) {
 	}
 }
 
+func TestLogoutAllRevokesAllSessions(t *testing.T) {
+	server := newAccessCodeTestServer(t, false, "")
+	first, _, err := server.createAdminSession()
+	if err != nil {
+		t.Fatalf("createAdminSession returned error: %v", err)
+	}
+	second, _, err := server.createAdminSession()
+	if err != nil {
+		t.Fatalf("createAdminSession returned error: %v", err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/logout-all", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: first})
+	response := httptest.NewRecorder()
+
+	server.handleLogoutAll(response, request)
+
+	assertAccessCodeStatus(t, response, http.StatusOK)
+	if server.validAdminToken(first) || server.validAdminToken(second) {
+		t.Fatal("expected logout-all to invalidate every admin session")
+	}
+	cookie := accessCodeResponseCookie(t, response, sessionCookieName)
+	if cookie.Value != "" || cookie.MaxAge != -1 {
+		t.Fatalf("session clear cookie = value %q maxAge %d, expected empty value and maxAge -1", cookie.Value, cookie.MaxAge)
+	}
+}
+
 func newAccessCodeTestServer(t *testing.T, enabled bool, code string) *Server {
 	t.Helper()
 	database, err := config.NewDatabase(":memory:")

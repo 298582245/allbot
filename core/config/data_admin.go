@@ -80,8 +80,24 @@ type PluginDBQuery struct {
 
 var sqlIdentifierPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-func isDataAdminHiddenTable(table string) bool {
-	return strings.EqualFold(strings.TrimSpace(table), "adapters")
+func isDataAdminAllowedTable(table string) bool {
+	table = strings.TrimSpace(table)
+	if !sqlIdentifierPattern.MatchString(table) {
+		return false
+	}
+	name := strings.ToLower(table)
+	if name == "data_views" {
+		return true
+	}
+	if !strings.HasPrefix(name, "plugin_") {
+		return false
+	}
+	switch name {
+	case "plugin_accounts", "plugin_authorizations", "plugin_template_metadata", "plugin_task_logs", "plugin_trigger_stats":
+		return false
+	}
+	pluginID, pluginTable, ok := strings.Cut(strings.TrimPrefix(name, "plugin_"), "_")
+	return ok && sqlIdentifierPattern.MatchString(pluginID) && sqlIdentifierPattern.MatchString(pluginTable)
 }
 
 func (d *Database) EnsurePluginTable(pluginID, table string, columns []PluginTableColumn) (string, error) {
@@ -216,7 +232,7 @@ func (d *Database) ListTables() ([]TableInfo, error) {
 
 	var result []TableInfo
 	for _, name := range names {
-		if isDataAdminHiddenTable(name) {
+		if !isDataAdminAllowedTable(name) {
 			continue
 		}
 		columns, err := d.TableColumns(name)
@@ -292,7 +308,7 @@ func (d *Database) RenameTable(oldName, newName string) error {
 	if err := d.ensureDataAdminTableName(oldName); err != nil {
 		return err
 	}
-	if isDataAdminHiddenTable(newName) {
+	if !isDataAdminAllowedTable(newName) {
 		return fmt.Errorf("新表名无效")
 	}
 	if !sqlIdentifierPattern.MatchString(newName) {
@@ -640,7 +656,7 @@ func (d *Database) queryPluginRowsByCondition(table string, query PluginDBQuery)
 func (d *Database) ExportTables(table string) (*ExportData, error) {
 	tables := []string{}
 	if table != "" {
-		if isDataAdminHiddenTable(table) {
+		if !isDataAdminAllowedTable(table) {
 			return nil, fmt.Errorf("表不存在: %s", table)
 		}
 		if err := d.ensureTableName(table); err != nil {
@@ -794,7 +810,7 @@ func (d *Database) ensureTableName(table string) error {
 }
 
 func (d *Database) ensureDataAdminTableName(table string) error {
-	if isDataAdminHiddenTable(table) {
+	if !isDataAdminAllowedTable(table) {
 		return fmt.Errorf("表不存在: %s", table)
 	}
 	return d.ensureTableName(table)
