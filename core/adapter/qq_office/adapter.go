@@ -49,13 +49,14 @@ const (
 )
 
 type QQOfficeAdapter struct {
-	remark       string
-	appID        string
-	clientSecret string
-	apiBaseURL   string
-	tokenURL     string
-	botType      string
-	httpClient   *http.Client
+	remark              string
+	appID               string
+	clientSecret        string
+	apiBaseURL          string
+	tokenURL            string
+	botType             string
+	httpClient          *http.Client
+	markdownImageClient *http.Client
 
 	messageHandler func(*types.Message)
 
@@ -110,14 +111,15 @@ func NewQQOfficeAdapter(appID, clientSecret, apiBaseURL, tokenURL string, botTyp
 		botType = "private"
 	}
 	return &QQOfficeAdapter{
-		appID:        strings.TrimSpace(appID),
-		clientSecret: strings.TrimSpace(clientSecret),
-		apiBaseURL:   strings.TrimRight(apiBaseURL, "/"),
-		tokenURL:     tokenURL,
-		botType:      botType,
-		httpClient:   &http.Client{Timeout: 15 * time.Second},
-		stopChan:     make(chan struct{}),
-		replySeqs:    make(map[string]qqOfficeReplySeq),
+		appID:               strings.TrimSpace(appID),
+		clientSecret:        strings.TrimSpace(clientSecret),
+		apiBaseURL:          strings.TrimRight(apiBaseURL, "/"),
+		tokenURL:            tokenURL,
+		botType:             botType,
+		httpClient:          &http.Client{Timeout: 15 * time.Second},
+		markdownImageClient: newQQOfficeMarkdownImageClient(),
+		stopChan:            make(chan struct{}),
+		replySeqs:           make(map[string]qqOfficeReplySeq),
 	}
 }
 
@@ -418,6 +420,11 @@ func (a *QQOfficeAdapter) sendMarkdownMessage(target string, markdown string, se
 			return a.sendTextMessage(target, utils.MarkdownToPlainText(markdown), sequence)
 		}
 		return a.sendTextMessage(target, markdown, sequence)
+	}
+	if !splitAsText {
+		markdown = addQQOfficeMarkdownImageDimensions(markdown, func(imageURL string) (int, int, error) {
+			return fetchQQOfficeMarkdownImageDimensions(a.markdownImageClient, imageURL)
+		})
 	}
 	if splitAsText {
 		markdown = escapeQQOfficePlainTextMarkdown(markdown)
