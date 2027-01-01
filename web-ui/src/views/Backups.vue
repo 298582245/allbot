@@ -71,6 +71,19 @@
               </template>
             </el-table-column>
           </el-table>
+          <!-- 手机：文件卡片替代宽表格 -->
+          <div class="mobile-file-list">
+            <div v-for="row in files" :key="row.name" class="mobile-file-item">
+              <div class="mobile-file-name">{{ row.name }}</div>
+              <div class="mobile-file-meta">{{ formatSize(row.size) }} · {{ formatTime(row.created_at) }}</div>
+              <div class="mobile-file-actions">
+                <el-button size="small" type="primary" plain :disabled="restoring" @click="openRestoreDialog(row)">恢复</el-button>
+                <el-button size="small" @click="downloadBackup(row)">下载</el-button>
+                <el-button size="small" type="danger" plain :disabled="restoring || importing" @click="handleDeleteBackup(row)">删除</el-button>
+              </div>
+            </div>
+            <el-empty v-if="!files.length" description="暂无备份文件" :image-size="80" />
+          </div>
         </section>
       </div>
 
@@ -440,23 +453,23 @@ function formatSummaryIncludes(summary = {}) {
 .form-section {
   padding: 14px 16px 16px;
   margin-bottom: 14px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-default);
   border-radius: 10px;
-  background: #fff;
+  background: var(--bg-surface);
 }
 
 .section-title {
-  margin-bottom: 14px;
-  font-size: 15px;
+  margin-bottom: 12px;
+  font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
 }
 
-.section-desc { margin-bottom: 14px; color: #909399; font-size: 13px; }
+.section-desc { margin-bottom: 14px; color: var(--text-tertiary); font-size: 13px; }
 .backup-form { max-height: 60dvh; overflow-y: auto; padding-right: 8px; }
 .backup-form :deep(.el-form-item:last-child) { margin-bottom: 0; }
 .addressing-style-select { width: 280px; }
-.hint { margin-left: 10px; color: #999; }
+.hint { margin-left: 10px; color: var(--text-tertiary); }
 .hidden-file-input { display: none; }
 
 .summary-panel,
@@ -468,23 +481,30 @@ function formatSummaryIncludes(summary = {}) {
 .restore-name { padding: 10px 12px; border-radius: 8px; background: #f8fafc; font-weight: 600; word-break: break-all; }
 .restore-panel :deep(.el-checkbox) { margin-right: 0; }
 
+/* 运行状态用一行紧凑的「名称 值」展示，不再占满首屏 */
 .info-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
 }
 
 .info-item {
-  padding: 12px;
-  border-radius: 8px;
-  background: #f8fafc;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
 }
 
-.info-item.wide { grid-column: 1 / -1; }
-.info-item span { display: block; margin-bottom: 6px; color: #909399; font-size: 12px; }
-.info-item strong { color: #303133; font-weight: 600; word-break: break-all; }
-.error-text { color: #f56c6c !important; }
+.info-item.wide { flex-basis: 100%; }
+.info-item span { flex-shrink: 0; color: var(--text-tertiary); font-size: 12px; }
+.info-item strong { color: var(--text-primary); font-weight: 500; word-break: break-all; }
+.error-text { color: var(--color-danger) !important; }
 .file-section { padding-bottom: 8px; }
+.mobile-file-list { display: none; }
+.mobile-file-item { padding: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); display: flex; flex-direction: column; gap: 6px; }
+.mobile-file-name { font-size: 14px; font-weight: 600; word-break: break-all; }
+.mobile-file-meta { font-size: 12px; color: var(--text-tertiary); }
+.mobile-file-actions { display: flex; gap: 8px; margin-top: 4px; }
 
 @media (max-width: 768px) {
   .page-shell {
@@ -517,6 +537,8 @@ function formatSummaryIncludes(summary = {}) {
   .backups :deep(.el-input-number) { width: 100%; }
   .addressing-style-select { width: 100%; }
   .hint { display: block; margin: 6px 0 0; }
-  .info-grid { grid-template-columns: 1fr; }
+  .info-grid { gap: 6px 16px; }
+  .file-section :deep(.el-table) { display: none; }
+  .mobile-file-list { display: flex; flex-direction: column; gap: 8px; }
 }
 </style>

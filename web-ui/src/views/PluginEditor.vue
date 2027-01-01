@@ -19,8 +19,7 @@
             <span v-if="showFileEditor" class="current-file">{{ selectedPath || '请选择文件' }}</span>
             <el-button v-if="requiresConversion && !conversionMode" type="warning" @click="startConversion">转换为分类编辑</el-button>
             <el-button v-if="conversionMode" plain @click="useFileEditor">返回文件编辑</el-button>
-            <el-button v-if="showFileEditor" type="danger" plain :loading="deleting" :disabled="!selectedPath" @click="deleteSelected">删除</el-button>
-            <el-button v-if="showFileEditor" type="primary" :loading="saving" :disabled="!canEdit" @click="saveCode">保存文件</el-button>
+            <el-button v-if="showFileEditor" type="primary" :loading="saving" :disabled="!canEdit" @click="saveCode">保存并重载</el-button>
             <el-button v-else type="primary" :loading="saving" @click="saveTemplate">{{ conversionMode ? '确认转换并保存' : '保存模板' }}</el-button>
           </div>
         </div>
@@ -163,6 +162,7 @@
               <div class="file-panel-actions">
                 <el-button size="small" plain :loading="exporting" @click="exportPluginDirectory">导出</el-button>
                 <el-dropdown trigger="click" @command="openCreateDialog"><el-button size="small" type="primary" plain>新建</el-button><template #dropdown><el-dropdown-menu><el-dropdown-item command="file">新建文件</el-dropdown-item><el-dropdown-item command="directory">新建文件夹</el-dropdown-item></el-dropdown-menu></template></el-dropdown>
+                <el-button size="small" text :loading="deleting" :disabled="!selectedPath" @click="deleteSelected">删除</el-button>
               </div>
             </div>
             <el-tree ref="fileTreeRef" :data="fileTree" node-key="path" :props="treeProps" :default-expanded-keys="expandedKeys" :current-node-key="selectedPath" highlight-current @node-click="handleNodeClick">
@@ -245,6 +245,8 @@ const deleting = ref(false)
 const exporting = ref(false)
 const canEdit = ref(false)
 const isFilePanelCollapsed = ref(false)
+// 手机上文件树展开时会占走近半屏幕，打开文件后自动收起，把空间让给代码区
+const mobileLayout = window.matchMedia('(max-width: 768px)')
 const editorContainer = ref(null)
 const fileTreeRef = ref(null)
 const createDialogVisible = ref(false)
@@ -561,6 +563,7 @@ const createEntry = async () => {
 
 const openFile = async (path) => {
   if (!path) return
+  if (mobileLayout.matches) isFilePanelCollapsed.value = true
   loading.value = true
   try {
     const data = await request.get(`/plugins/files/${pluginId.value}`, { params: { path } })
@@ -1306,20 +1309,22 @@ onBeforeUnmount(() => {
 
 .title {
   font-size: 16px;
-  font-weight: bold;
+  font-weight: 600;
 }
 
 .current-file {
-  color: #666;
+  color: var(--text-secondary);
   max-width: 420px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 13px;
 }
 
 .subtitle {
   margin-top: 4px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
 }
 
@@ -1394,10 +1399,10 @@ onBeforeUnmount(() => {
   justify-content: center;
   min-height: 42px;
   padding: 10px 14px;
-  border: 1px solid #d9ecff;
+  border: 1px solid var(--brand-200);
   border-radius: 6px;
-  background: rgba(240, 248, 255, 0.96);
-  color: #409eff;
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--brand-700);
   font-size: 13px;
   pointer-events: none;
 }
@@ -1406,8 +1411,8 @@ onBeforeUnmount(() => {
   width: 14px;
   height: 14px;
   margin-right: 8px;
-  border: 2px solid #b3d8ff;
-  border-top-color: #409eff;
+  border: 2px solid var(--brand-200);
+  border-top-color: var(--brand-600);
   border-radius: 50%;
   animation: editor-load-spin 0.8s linear infinite;
   content: '';
@@ -1418,9 +1423,9 @@ onBeforeUnmount(() => {
 }
 
 .editor-load-state.is-error {
-  border-color: #fbc4c4;
-  background: rgba(254, 240, 240, 0.96);
-  color: #f56c6c;
+  border-color: #fecaca;
+  background: rgba(254, 242, 242, 0.96);
+  color: var(--color-danger);
 }
 
 .editor-load-state.is-error::before {
@@ -1455,14 +1460,14 @@ onBeforeUnmount(() => {
 
 .section-title {
   margin-bottom: 8px;
-  color: #303133;
+  color: var(--text-primary);
   font-weight: 600;
 }
 
 .template-code-editor {
   height: 260px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
@@ -1491,7 +1496,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 8px 0 10px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-default);
 }
 
 .hybrid-category-scroll {
@@ -1512,11 +1517,11 @@ onBeforeUnmount(() => {
 .category-arrow,
 .category-tab {
   flex: 0 0 auto;
-  border: 1px solid #dcdfe6;
-  background: #fff;
-  color: #606266;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   cursor: pointer;
-  transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
 }
 
 .category-arrow {
@@ -1526,28 +1531,36 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .category-tab {
   height: 28px;
   padding: 0 12px;
-  border-radius: 14px;
+  border-radius: var(--radius-full);
   white-space: nowrap;
   font-size: 13px;
 }
 
-.category-arrow:hover:not(:disabled),
+.category-arrow:hover:not(:disabled) {
+  border-color: var(--brand-200);
+  color: var(--brand-700);
+}
+
 .category-tab:hover,
 .category-tab.active {
-  border-color: #409eff;
-  color: #409eff;
-  background: #ecf5ff;
+  border-color: var(--brand-200);
+  color: var(--brand-700);
+  background: var(--brand-50);
+}
+
+.category-tab.active {
+  font-weight: 600;
 }
 
 .category-arrow:disabled {
-  color: #c0c4cc;
-  background: #f5f7fa;
+  color: var(--text-disabled);
+  background: var(--bg-surface-hover);
   cursor: not-allowed;
 }
 
@@ -1576,9 +1589,9 @@ onBeforeUnmount(() => {
   min-height: 0;
   grid-template-rows: auto auto minmax(0, 1fr);
   padding: 14px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
-  background: #fff;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
 }
 
 .hybrid-section-heading {
@@ -1590,7 +1603,7 @@ onBeforeUnmount(() => {
 
 .section-path {
   margin-left: 10px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
   font-weight: 400;
 }
@@ -1598,8 +1611,8 @@ onBeforeUnmount(() => {
 .hybrid-section-editor {
   height: 100%;
   min-height: 420px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
@@ -1613,7 +1626,7 @@ onBeforeUnmount(() => {
 }
 
 .hybrid-section-editor :deep(.cm-editor.cm-focused) {
-  outline: 1px solid #409eff;
+  outline: 1px solid var(--brand-400);
 }
 
 .route-panel {
@@ -1626,14 +1639,14 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
-  color: #606266;
+  color: var(--text-secondary);
 }
 
 .route-item {
   padding: 14px;
   margin-bottom: 14px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
 }
 
 .route-row {
@@ -1656,15 +1669,15 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 54px 14px 0;
   height: auto;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--border-default);
 }
 
 .file-panel {
   min-width: 0;
   overflow: auto;
   padding: 14px;
-  border-right: 1px solid #ebeef5;
-  background: #fafafa;
+  border-right: 1px solid var(--border-default);
+  background: var(--bg-base);
 }
 
 .file-panel-title {
@@ -1689,6 +1702,10 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
+.file-panel-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
 .tree-node {
   display: inline-flex;
   align-items: center;
@@ -1697,13 +1714,13 @@ onBeforeUnmount(() => {
 }
 
 .tree-node.muted {
-  color: #909399;
+  color: var(--text-tertiary);
 }
 
 .field-tip {
   width: 100%;
   margin-top: 4px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1717,8 +1734,8 @@ onBeforeUnmount(() => {
 
 .code-editor-container {
   height: 100%;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
@@ -1746,9 +1763,9 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 18px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-  background: repeating-conic-gradient(#f3f4f6 0% 25%, #fff 0% 50%) 50% / 20px 20px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: repeating-conic-gradient(var(--bg-surface-hover) 0% 25%, var(--bg-surface) 0% 50%) 50% / 20px 20px;
 }
 
 .image-preview {
@@ -1764,7 +1781,7 @@ onBeforeUnmount(() => {
 
 .image-preview-meta {
   flex: none;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.5;
   overflow: hidden;
@@ -1784,6 +1801,11 @@ onBeforeUnmount(() => {
   .card-header {
     align-items: flex-start;
     flex-direction: column;
+    gap: 10px;
+  }
+
+  .subtitle {
+    display: none;
   }
 
   .header-left,
@@ -1792,12 +1814,19 @@ onBeforeUnmount(() => {
     flex-wrap: wrap;
   }
 
-  .mobile-collapse-button {
-    display: inline-flex;
+  .current-file {
+    flex-basis: 100%;
+    max-width: 100%;
+    order: -1;
   }
 
-  .current-file {
-    max-width: 100%;
+  .header-actions .el-button {
+    flex: 1 1 auto;
+    margin-left: 0;
+  }
+
+  .mobile-collapse-button {
+    display: inline-flex;
   }
 
   .editor-layout {
@@ -1805,13 +1834,10 @@ onBeforeUnmount(() => {
     grid-template-rows: auto minmax(0, 1fr);
   }
 
-  .editor-layout.file-panel-collapsed {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
   .file-panel {
+    padding: 12px;
     border-right: none;
-    border-bottom: 1px solid #ebeef5;
+    border-bottom: 1px solid var(--border-default);
     max-height: 42vh;
   }
 
@@ -1821,8 +1847,16 @@ onBeforeUnmount(() => {
   }
 
   .editor-layout.file-panel-collapsed .file-panel :deep(.el-tree),
-  .editor-layout.file-panel-collapsed .file-panel .el-tree {
+  .editor-layout.file-panel-collapsed .file-panel .file-panel-actions {
     display: none;
+  }
+
+  .file-panel-actions .el-button {
+    padding: 5px 8px;
+  }
+
+  .editor-main {
+    padding: 12px;
   }
 }
 </style>

@@ -7,12 +7,17 @@
             <div class="panel-title">{{ panel.title }}</div>
             <div class="panel-subtitle">插件 ID：{{ panel.plugin_id }}</div>
           </div>
-          <el-button size="small" @click="reloadPanel">刷新</el-button>
+          <div class="panel-header-actions">
+            <el-button size="small" @click="reloadPanel">刷新</el-button>
+            <el-button size="small" @click="$router.push('/plugin-panels')">返回面板列表</el-button>
+          </div>
         </div>
       </template>
       <iframe :key="iframeKey" class="plugin-frame" :src="iframeSrc" :title="panel.title"></iframe>
     </el-card>
-    <el-empty v-else description="插件面板不存在或未启用" />
+    <el-empty v-else description="插件面板不存在或未启用，可返回面板列表重新选择">
+      <el-button type="primary" @click="$router.push('/plugin-panels')">返回面板列表</el-button>
+    </el-empty>
   </div>
 </template>
 
@@ -70,15 +75,22 @@ function reloadPanel() {
   gap: 12px;
 }
 
+.panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .panel-title {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
 .panel-subtitle {
   margin-top: 4px;
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
 }
 
 .plugin-frame {

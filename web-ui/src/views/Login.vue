@@ -11,32 +11,34 @@
           </svg>
         </div>
         <h1>AllBot</h1>
-        <p>去中心化多平台机器人框架</p>
+        <p>管理后台 · 管理员登录</p>
       </div>
 
       <el-form
         ref="formRef"
         :model="form"
         :rules="rules"
+        label-position="top"
         class="login-form"
         @submit.prevent="handleLogin"
       >
-        <el-form-item prop="username">
+        <el-form-item label="用户名" prop="username">
           <el-input
             v-model="form.username"
-            placeholder="用户名"
+            placeholder="请输入用户名"
+            autocomplete="username"
             size="large"
-            :prefix-icon="User"
           />
         </el-form-item>
 
-        <el-form-item prop="password">
+        <el-form-item label="密码" prop="password">
           <el-input
             v-model="form.password"
             type="password"
-            placeholder="密码"
+            show-password
+            placeholder="请输入密码"
+            autocomplete="current-password"
             size="large"
-            :prefix-icon="Lock"
             @keyup.enter="handleLogin"
           />
         </el-form-item>
@@ -66,7 +68,6 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock } from '@element-plus/icons-vue'
 import { login } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { isDemoMode } from '@/demo/mockApi'
@@ -122,50 +123,22 @@ const handleLogin = async () => {
   justify-content: center;
   background: var(--bg-base);
   position: relative;
-  overflow: hidden;
 }
 
-.login-container::before {
-  content: '';
-  position: absolute;
-  top: -10%;
-  right: -5%;
-  width: 500px;
-  height: 500px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.12), transparent 70%);
-  border-radius: 50%;
-  filter: blur(40px);
-  pointer-events: none;
-}
-
-.login-container::after {
-  content: '';
-  position: absolute;
-  bottom: -10%;
-  left: -5%;
-  width: 400px;
-  height: 400px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.06), transparent 70%);
-  border-radius: 50%;
-  filter: blur(40px);
-  pointer-events: none;
-}
-
+/* 登录卡只保留一层浅阴影，不做径向光斑和入场缩放 */
 .login-box {
   position: relative;
-  z-index: 1;
   background: var(--bg-surface);
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-lg), 0 0 40px rgba(99, 102, 241, 0.04);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-md);
   padding: 40px;
   width: 400px;
-  animation: scale-in 0.5s ease-out backwards;
 }
 
 .login-header {
   text-align: center;
-  margin-bottom: 40px;
+  margin-bottom: 32px;
 }
 
 .login-logo {
@@ -177,15 +150,14 @@ const handleLogin = async () => {
 .login-logo svg {
   width: 48px;
   height: 48px;
-  filter: drop-shadow(0 4px 12px rgba(99, 102, 241, 0.25));
 }
 
 .login-header h1 {
-  font-size: 28px;
-  font-weight: 800;
+  font-size: 24px;
+  font-weight: 600;
   color: var(--text-primary);
-  margin-bottom: 8px;
-  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+  letter-spacing: -0.01em;
 }
 
 .login-header p {
@@ -218,11 +190,11 @@ const handleLogin = async () => {
   }
 
   .login-header {
-    margin-bottom: 28px;
+    margin-bottom: 24px;
   }
 
   .login-header h1 {
-    font-size: 24px;
+    font-size: 22px;
   }
 }
 </style>

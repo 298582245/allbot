@@ -119,7 +119,7 @@
             <span v-if="unreadMap[privateSessionId]" class="unread">{{ unreadMap[privateSessionId] }}</span>
           </div>
           <span class="plugin-description">接收机器人主动消息，也可以发送内置函数</span>
-          <em class="message-count">{{ messageCountMap[privateSessionId] || 0 }} 条消息</em>
+          <em v-if="messageCountMap[privateSessionId] > 0" class="message-count">{{ messageCountMap[privateSessionId] }} 条消息</em>
         </button>
         <el-input v-model="pluginKeyword" clearable placeholder="搜索插件、关键词或快捷指令" class="plugin-search" />
         <el-empty v-if="filteredPlugins.length === 0" description="暂无匹配插件" :image-size="80" />
@@ -140,13 +140,13 @@
           </div>
           <span class="plugin-description" :class="{ expanded: expandedPluginDescriptions.has(item.id) }">{{ item.description || '点击进入插件对话' }}</span>
           <button
-            v-if="item.description"
+            v-if="item.description && needsDescriptionToggle(item)"
             class="description-toggle"
             type="button"
             :aria-expanded="expandedPluginDescriptions.has(item.id)"
             @click.stop="togglePluginDescription(item.id)"
           >{{ expandedPluginDescriptions.has(item.id) ? '收起描述' : '展开描述' }}</button>
-          <em class="message-count">{{ messageCountMap[item.id] || 0 }} 条消息</em>
+          <em v-if="messageCountMap[item.id] > 0" class="message-count">{{ messageCountMap[item.id] }} 条消息</em>
           <div v-if="item.quick_actions?.length" class="quick-preview">
             <em v-for="action in item.quick_actions.slice(0, 3)" :key="action.label + action.text">{{ action.label }}</em>
           </div>
@@ -175,7 +175,7 @@
             <span v-if="unreadMap[privateSessionId]" class="unread">{{ unreadMap[privateSessionId] }}</span>
           </div>
           <span class="plugin-description">接收机器人主动消息，也可以发送内置函数</span>
-          <em class="message-count">{{ messageCountMap[privateSessionId] || 0 }} 条消息</em>
+          <em v-if="messageCountMap[privateSessionId] > 0" class="message-count">{{ messageCountMap[privateSessionId] }} 条消息</em>
         </button>
         <el-empty v-if="filteredPlugins.length === 0" description="暂无匹配插件" :image-size="80" />
         <div
@@ -195,13 +195,13 @@
           </div>
           <span class="plugin-description" :class="{ expanded: expandedPluginDescriptions.has(item.id) }">{{ item.description || '点击进入插件对话' }}</span>
           <button
-            v-if="item.description"
+            v-if="item.description && needsDescriptionToggle(item)"
             class="description-toggle"
             type="button"
             :aria-expanded="expandedPluginDescriptions.has(item.id)"
             @click.stop="togglePluginDescription(item.id)"
           >{{ expandedPluginDescriptions.has(item.id) ? '收起描述' : '展开描述' }}</button>
-          <em class="message-count">{{ messageCountMap[item.id] || 0 }} 条消息</em>
+          <em v-if="messageCountMap[item.id] > 0" class="message-count">{{ messageCountMap[item.id] }} 条消息</em>
           <div v-if="item.quick_actions?.length" class="quick-preview">
             <em v-for="action in item.quick_actions.slice(0, 3)" :key="action.label + action.text">{{ action.label }}</em>
           </div>
@@ -334,7 +334,7 @@ import {
   sendWebChatPlatformCode
 } from '@/api'
 import { isDemoMode } from '@/demo/mockApi'
-import { escapeAttribute, escapeHTML, formatMarkdownInline, formatTextLinks } from '@/utils/webChatText'
+import { formatTextLinks, renderMarkdown } from '@/utils/webChatText'
 
 const privateSessionId = '__private__'
 const privateQuickActions = [
@@ -572,6 +572,10 @@ function showMobileSessions() {
 
 function togglePluginDescription(pluginId) {
   toggleExpandedDescription(expandedPluginDescriptions, pluginId)
+}
+
+function needsDescriptionToggle(item) {
+  return String(item.description || '').length > 40
 }
 
 function toggleSwitchDescription(key) {
@@ -1103,67 +1107,6 @@ function parseButtons(value) {
   }
 }
 
-function renderMarkdown(value) {
-  const lines = String(value || '').replace(/\r\n/g, '\n').split('\n')
-  const html = []
-  const codeLines = []
-  let listOpen = false
-  let codeOpen = false
-  let codeLang = ''
-  const closeList = () => {
-    if (listOpen) {
-      html.push('</ul>')
-      listOpen = false
-    }
-  }
-  const closeCode = () => {
-    if (codeOpen) {
-      html.push(`<pre class="markdown-code"><button class="markdown-code-expand" type="button">展开</button><code${codeLang ? ` data-lang="${escapeAttribute(codeLang)}"` : ''}>${escapeHTML(codeLines.join('\n'))}</code></pre>`)
-      codeLines.length = 0
-      codeOpen = false
-      codeLang = ''
-    }
-  }
-  for (const line of lines) {
-    const text = line.trim()
-    if (text.startsWith('```')) {
-      if (codeOpen) {
-        closeCode()
-      } else {
-        closeList()
-        codeOpen = true
-        codeLang = text.slice(3).trim()
-      }
-    } else if (codeOpen) {
-      codeLines.push(line)
-    } else if (text === '') {
-      closeList()
-      html.push('<br>')
-    } else if (text.startsWith('### ')) {
-      closeList()
-      html.push(`<h3>${formatMarkdownInline(text.slice(4))}</h3>`)
-    } else if (text.startsWith('## ')) {
-      closeList()
-      html.push(`<h2>${formatMarkdownInline(text.slice(3))}</h2>`)
-    } else if (text.startsWith('# ')) {
-      closeList()
-      html.push(`<h1>${formatMarkdownInline(text.slice(2))}</h1>`)
-    } else if (text.startsWith('- ') || text.startsWith('* ')) {
-      if (!listOpen) {
-        html.push('<ul>')
-        listOpen = true
-      }
-      html.push(`<li>${formatMarkdownInline(text.slice(2))}</li>`)
-    } else {
-      closeList()
-      html.push(`<p>${formatMarkdownInline(text)}</p>`)
-    }
-  }
-  closeCode()
-  closeList()
-  return html.join('')
-}
-
 function safeImageURL(value) {
   const url = (value || '').trim()
   return url.startsWith('http://') || url.startsWith('https://') || url.startsWith('/api/open/images/')
@@ -1202,18 +1145,18 @@ function scrollMessageListToBottom() {
 .plugin-panel { padding: 18px; overflow: auto; }
 .panel-title { font-weight: 700; margin-bottom: 14px; }
 .plugin-search { margin-bottom: 12px; }
-.plugin-item { width: 100%; text-align: left; border: 1px solid #e2e8f0; background: #fff; border-radius: 14px; padding: 12px; margin-bottom: 10px; cursor: pointer; }
-.plugin-item.active { border-color: #2563eb; background: #eff6ff; }
-.private-item { border-color: #bfdbfe; background: #f8fbff; }
+.plugin-item { width: 100%; text-align: left; border: 1px solid var(--border-default); background: var(--bg-surface); border-radius: 14px; padding: 12px; margin-bottom: 10px; cursor: pointer; }
+.plugin-item.active { border-color: var(--brand-500); background: var(--brand-50); }
+.private-item { border-color: var(--border-brand); background: var(--bg-base); }
 .plugin-row { display: flex; justify-content: space-between; gap: 8px; }
 .plugin-row strong { min-width: 0; overflow-wrap: anywhere; }
 .plugin-description { display: -webkit-box; margin-top: 6px; max-height: 34px; overflow: hidden; color: #64748b; font-size: 12px; line-height: 17px; overflow-wrap: anywhere; word-break: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .plugin-description.expanded { display: block; max-height: none; overflow: visible; -webkit-line-clamp: unset; }
 .description-toggle { display: inline-flex; margin-top: 4px; padding: 0; border: 0; background: transparent; color: #2563eb; font: inherit; font-size: 12px; line-height: 18px; cursor: pointer; }
-.message-count { display: block; margin-top: 6px; color: #2563eb; font-size: 12px; font-style: normal; }
+.message-count { display: block; margin-top: 6px; color: var(--text-tertiary); font-size: 12px; font-style: normal; }
 .unread { display: block; flex-shrink: 0; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #ef4444; color: #fff; text-align: center; font-size: 12px; line-height: 20px; }
 .quick-preview { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.quick-preview em { font-style: normal; font-size: 12px; color: #2563eb; background: #dbeafe; border-radius: 999px; padding: 2px 8px; }
+.quick-preview em { font-style: normal; font-size: 12px; color: var(--text-tertiary); font-family: var(--font-mono); }
 .chat-main { display: flex; min-height: 0; overflow: hidden; flex-direction: column; }
 .chat-header { display: flex; flex: 0 0 auto; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid #e2e8f0; }
 .chat-header-main { display: flex; align-items: center; min-width: 0; gap: 10px; }
@@ -1245,6 +1188,19 @@ function scrollMessageListToBottom() {
 .markdown-block :deep(h2) { font-size: 20px; }
 .markdown-block :deep(h3) { font-size: 17px; }
 .markdown-block :deep(ul) { padding-left: 20px; }
+.markdown-block :deep(ol) { padding-left: 24px; }
+.markdown-block :deep(blockquote) { margin: 0 0 8px; padding-left: 12px; border-left: 3px solid rgba(37,99,235,.45); color: #475569; }
+.markdown-block :deep(hr) { margin: 10px 0; border: 0; border-top: 1px solid rgba(100,116,139,.35); }
+.markdown-block :deep(.markdown-task) { list-style: none; margin-left: -20px; }
+.markdown-block :deep(.markdown-task input) { margin-right: 6px; accent-color: #2563eb; }
+.markdown-block :deep(img) { max-width: 100%; border-radius: 8px; vertical-align: middle; }
+.markdown-block :deep(.markdown-table-wrap) { max-width: 100%; margin: 0 0 8px; overflow-x: auto; }
+.markdown-block :deep(.markdown-table) { width: 100%; min-width: 320px; border-collapse: collapse; white-space: normal; }
+.markdown-block :deep(.markdown-table th), .markdown-block :deep(.markdown-table td) { padding: 7px 10px; border: 1px solid rgba(100,116,139,.32); }
+.markdown-block :deep(.markdown-table th) { background: rgba(15,23,42,.08); font-weight: 700; }
+.markdown-block :deep(.markdown-table .markdown-align-left) { text-align: left; }
+.markdown-block :deep(.markdown-table .markdown-align-center) { text-align: center; }
+.markdown-block :deep(.markdown-table .markdown-align-right) { text-align: right; }
 .bubble :deep(a) { color: #2563eb; text-decoration: underline; word-break: break-all; }
 .message.in .bubble :deep(a) { color: #fff; }
 .markdown-block :deep(code) { padding: 2px 5px; border-radius: 5px; background: rgba(15,23,42,.12); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

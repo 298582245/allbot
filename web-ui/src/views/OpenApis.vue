@@ -14,12 +14,14 @@
           </div>
           <div class="header-actions">
             <el-input v-model="searchKeyword" class="header-search" clearable placeholder="搜索接口名称、路径、描述或运行时" />
-            <el-button @click="openSettings">全局 IP 设置</el-button>
-            <el-button :loading="loading" @click="loadItems">刷新</el-button>
-            <el-button type="primary" @click="createItem">
-              <el-icon><Plus /></el-icon>
-              新增接口
-            </el-button>
+            <div class="header-buttons">
+              <el-button @click="openSettings">全局 IP 设置</el-button>
+              <el-button :loading="loading" @click="loadItems">刷新</el-button>
+              <el-button type="primary" @click="createItem">
+                <el-icon><Plus /></el-icon>
+                新增接口
+              </el-button>
+            </div>
           </div>
         </div>
       </template>
@@ -28,16 +30,16 @@
         <div class="api-table-area desktop-api-table">
           <el-table :data="paginatedItems" row-key="id" stripe border height="100%" class="api-table">
             <el-table-column prop="name" label="接口名称" min-width="150" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.name || row.id || '-' }}</template>
+              <template #default="{ row }"><span class="api-name-cell">{{ row.name || row.id || '-' }}</span></template>
             </el-table-column>
-            <el-table-column label="启用状态" width="110">
+            <el-table-column label="启用状态" width="100">
               <template #default="{ row }">
-                <el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag>
+                <span class="api-status"><span class="status-dot" :class="{ 'is-success': row.enabled }"></span>{{ row.enabled ? '启用' : '停用' }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="方法" width="96">
+            <el-table-column label="方法" width="90">
               <template #default="{ row }">
-                <el-tag effect="plain">{{ normalizeMethod(row.method) }}</el-tag>
+                <code class="method-text">{{ normalizeMethod(row.method) }}</code>
               </template>
             </el-table-column>
             <el-table-column label="路径" min-width="220" show-overflow-tooltip>
@@ -49,7 +51,7 @@
             </el-table-column>
             <el-table-column label="Runtime" width="120">
               <template #default="{ row }">
-                <el-tag type="warning" effect="plain">{{ runtimeLabel(row.runtime) }}</el-tag>
+                <span class="quiet-text">{{ runtimeLabel(row.runtime) }}</span>
               </template>
             </el-table-column>
             <el-table-column label="运行环境" min-width="130" show-overflow-tooltip>
@@ -60,22 +62,22 @@
             </el-table-column>
             <el-table-column label="IP 策略" min-width="150">
               <template #default="{ row }">
-                <el-tag :type="ipPolicyTagType(row)" effect="plain">{{ ipPolicyLabel(row) }}</el-tag>
+                <span class="quiet-text">{{ ipPolicyLabel(row) }}</span>
               </template>
             </el-table-column>
             <el-table-column label="总调用" width="105" align="right">
               <template #default="{ row }">{{ formatCount(callStats(row).total) }}</template>
             </el-table-column>
-            <el-table-column label="Token" width="110">
+            <el-table-column label="Token" width="100">
               <template #default="{ row }">
-                <el-tag :type="hasToken(row) ? 'success' : 'info'">{{ hasToken(row) ? '已设置' : '未设置' }}</el-tag>
+                <span class="quiet-text" :class="{ 'is-muted': !hasToken(row) }">{{ hasToken(row) ? '已设置' : '未设置' }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="320" fixed="right">
+            <el-table-column label="操作" width="270" fixed="right">
               <template #default="{ row }">
                 <div class="desktop-row-actions">
                   <el-button size="small" type="primary" @click="editItem(row)">编辑</el-button>
-                  <el-button size="small" type="success" @click="openCalls(row)">调用数据</el-button>
+                  <el-button size="small" @click="openCalls(row)">调用数据</el-button>
                   <el-dropdown trigger="click" @command="command => handleRowCommand(command, row)">
                     <el-button size="small">更多</el-button>
                     <template #dropdown>
@@ -96,12 +98,12 @@
           <div v-for="row in paginatedItems" :key="itemId(row)" class="api-card-item">
             <div class="api-card-header">
               <span class="api-name">{{ row.name || row.id || '-' }}</span>
-              <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? '启用' : '停用' }}</el-tag>
+              <span class="api-status"><span class="status-dot" :class="{ 'is-success': row.enabled }"></span>{{ row.enabled ? '启用' : '停用' }}</span>
             </div>
             <div class="api-card-body">
               <div class="api-info-row">
                 <span class="label">方法：</span>
-                <el-tag effect="plain" size="small">{{ normalizeMethod(row.method) }}</el-tag>
+                <code class="method-text">{{ normalizeMethod(row.method) }}</code>
               </div>
               <div class="api-info-row">
                 <span class="label">路径：</span>
@@ -111,7 +113,7 @@
               </div>
               <div class="api-info-row">
                 <span class="label">Runtime：</span>
-                <el-tag type="warning" effect="plain" size="small">{{ runtimeLabel(row.runtime) }}</el-tag>
+                <span class="value-text">{{ runtimeLabel(row.runtime) }}</span>
               </div>
               <div class="api-info-row">
                 <span class="label">运行环境：</span>
@@ -123,7 +125,7 @@
               </div>
               <div class="api-info-row">
                 <span class="label">IP 策略：</span>
-                <el-tag :type="ipPolicyTagType(row)" effect="plain" size="small">{{ ipPolicyLabel(row) }}</el-tag>
+                <span class="value-text">{{ ipPolicyLabel(row) }}</span>
               </div>
               <div class="api-info-row">
                 <span class="label">总调用：</span>
@@ -131,12 +133,12 @@
               </div>
               <div class="api-info-row">
                 <span class="label">Token：</span>
-                <el-tag :type="hasToken(row) ? 'success' : 'info'" size="small">{{ hasToken(row) ? '已设置' : '未设置' }}</el-tag>
+                <span class="value-text" :class="{ 'is-muted': !hasToken(row) }">{{ hasToken(row) ? '已设置' : '未设置' }}</span>
               </div>
             </div>
             <div class="api-card-footer">
               <el-button size="small" type="primary" @click="editItem(row)">编辑</el-button>
-              <el-button size="small" type="success" @click="openCalls(row)">调用数据</el-button>
+              <el-button size="small" @click="openCalls(row)">调用数据</el-button>
               <el-dropdown class="mobile-more" trigger="click" @command="command => handleRowCommand(command, row)">
                 <el-button size="small">更多</el-button>
                 <template #dropdown>
@@ -594,7 +596,6 @@ const ipPolicySourceLabel = (row) => {
   return '全局'
 }
 
-const ipPolicyTagType = (row) => ipPolicyMode(row) === 'custom' ? 'warning' : ipPolicyMode(row) === 'allow_all' ? 'success' : 'info'
 const formatCount = (value) => Math.max(0, Number(value) || 0).toLocaleString('zh-CN')
 
 const isBuiltin = (row) => Boolean(String(row.builtin || '').trim())
@@ -1052,7 +1053,7 @@ onMounted(() => {
 
 .subtitle {
   margin-top: 6px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 13px;
 }
 
@@ -1062,8 +1063,45 @@ onMounted(() => {
   gap: 10px;
 }
 
+.header-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header-buttons .el-button + .el-button {
+  margin-left: 0;
+}
+
 .header-search {
   width: 280px;
+}
+
+.api-name-cell {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.api-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.method-text {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.quiet-text {
+  color: var(--text-secondary);
+}
+
+.quiet-text.is-muted,
+.value-text.is-muted {
+  color: var(--text-tertiary);
 }
 
 .api-content {
@@ -1094,14 +1132,9 @@ onMounted(() => {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
-  background: #fff;
-  transition: box-shadow 0.2s;
-}
-
-.api-card-item:hover {
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
 }
 
 .api-card-header {
@@ -1111,14 +1144,14 @@ onMounted(() => {
   gap: 10px;
   margin-bottom: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .api-name {
   min-width: 0;
   font-size: 16px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
   word-break: break-all;
 }
 
@@ -1132,13 +1165,13 @@ onMounted(() => {
   gap: 8px;
   margin-bottom: 8px;
   font-size: 13px;
-  color: #606266;
+  color: var(--text-secondary);
 }
 
 .api-info-row .label {
   min-width: 70px;
   flex-shrink: 0;
-  color: #909399;
+  color: var(--text-tertiary);
 }
 
 .value-text {
@@ -1162,8 +1195,8 @@ onMounted(() => {
   max-width: 100%;
   padding: 4px 8px;
   border-radius: 6px;
-  color: #1d4ed8;
-  background: #eff6ff;
+  color: var(--brand-700);
+  background: var(--brand-50);
   font-family: var(--font-mono);
 }
 
@@ -1196,7 +1229,7 @@ onMounted(() => {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   padding-top: 10px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .api-card-footer .el-button,
@@ -1216,7 +1249,7 @@ onMounted(() => {
 .field-tip {
   width: 100%;
   margin-top: 6px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1252,20 +1285,20 @@ onMounted(() => {
 .stats-grid > div {
   min-width: 0;
   padding: 14px;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
-  background: #fafafa;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-hover);
 }
 
 .stats-grid span {
   display: block;
   margin-bottom: 7px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
 }
 
 .stats-grid strong {
-  color: #303133;
+  color: var(--text-primary);
   font-size: 20px;
   word-break: break-all;
 }
@@ -1274,9 +1307,9 @@ onMounted(() => {
   font-size: 14px;
 }
 
-.success-text { color: #67c23a !important; }
-.warning-text { color: #e6a23c !important; }
-.danger-text { color: #f56c6c !important; }
+.success-text { color: var(--color-success) !important; }
+.warning-text { color: var(--color-warning) !important; }
+.danger-text { color: var(--color-danger) !important; }
 
 .calls-filters {
   display: grid;
@@ -1314,7 +1347,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
 }
 
@@ -1326,13 +1359,13 @@ onMounted(() => {
 .api-dialog :deep(.el-dialog__header),
 .settings-dialog :deep(.el-dialog__header) {
   padding-bottom: 12px;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .api-dialog :deep(.el-dialog__footer),
 .settings-dialog :deep(.el-dialog__footer) {
   padding-top: 12px;
-  border-top: 1px solid #edf0f5;
+  border-top: 1px solid var(--border-subtle);
 }
 
 @media (max-width: 768px) {
@@ -1376,9 +1409,19 @@ onMounted(() => {
   }
 
   .header-search,
-  .header-actions .el-button {
+  .header-buttons {
     width: 100%;
+  }
+
+  .header-buttons {
+    gap: 8px;
+  }
+
+  .header-buttons .el-button {
+    flex: 1 1 auto;
+    width: auto;
     margin-left: 0;
+    padding: 8px 10px;
   }
 
   .api-content {

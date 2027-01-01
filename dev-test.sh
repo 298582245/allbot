@@ -9,8 +9,8 @@ cd "$SCRIPT_DIR"
 
 git pull
 
-echo "[1/5] 构建当前源码镜像（不使用缓存）"
-docker compose build --no-cache "$SERVICE"
+echo "[1/5] 构建当前源码镜像（使用 Docker 与 Go 增量缓存）"
+docker compose build "$SERVICE"
 
 echo "[2/5] 停止旧容器"
 docker compose stop "$SERVICE" 2>/dev/null || true

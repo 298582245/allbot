@@ -183,7 +183,7 @@
           </template>
           <el-menu-item index="/adapters">
             <el-icon><Connection /></el-icon>
-            <span>对接管理</span>
+            <span>平台机器人</span>
           </el-menu-item>
           <el-menu-item index="/adapter-management">
             <el-icon><SetUp /></el-icon>
@@ -191,7 +191,7 @@
           </el-menu-item>
           <el-menu-item index="/chat">
             <el-icon><ChatDotRound /></el-icon>
-            <span>Web 聊天</span>
+            <span>网页聊天</span>
           </el-menu-item>
           <el-menu-item index="/permissions">
             <el-icon><Lock /></el-icon>
@@ -233,7 +233,7 @@
           </el-menu-item>
           <el-menu-item index="/logs">
             <el-icon><Document /></el-icon>
-            <span>日志查看</span>
+            <span>系统日志</span>
           </el-menu-item>
           <el-menu-item index="/settings">
             <el-icon><Setting /></el-icon>
@@ -315,22 +315,37 @@
     <el-drawer
       v-model="moreDrawerVisible"
       direction="btt"
-      size="58%"
+      size="68%"
       class="mobile-more-drawer"
       title="更多功能"
     >
-      <div class="mobile-more-grid">
-        <router-link
-          v-for="item in moreMobileNavItems"
-          :key="item.path"
-          :to="item.path"
-          class="mobile-more-item"
-          :class="{ active: activeMenu === item.path }"
-          @click="moreDrawerVisible = false"
-        >
-          <el-icon><component :is="item.icon" /></el-icon>
-          <span>{{ item.title }}</span>
-        </router-link>
+      <div class="mobile-more-groups">
+        <section v-for="group in moreMobileNavGroups" :key="group.title" class="mobile-more-group">
+          <p class="mobile-more-group-title">{{ group.title }}</p>
+          <div class="mobile-more-grid">
+            <template v-for="item in group.items" :key="item.path">
+              <button
+                v-if="item.external"
+                type="button"
+                class="mobile-more-item"
+                @click="openExternalNav(item.path)"
+              >
+                <el-icon><component :is="item.icon" /></el-icon>
+                <span>{{ item.title }}</span>
+              </button>
+              <router-link
+                v-else
+                :to="item.path"
+                class="mobile-more-item"
+                :class="{ active: activeMenu === item.path }"
+                @click="moreDrawerVisible = false"
+              >
+                <el-icon><component :is="item.icon" /></el-icon>
+                <span>{{ item.title }}</span>
+              </router-link>
+            </template>
+          </div>
+        </section>
       </div>
     </el-drawer>
   </el-container>
@@ -549,32 +564,73 @@ const primaryMobileNavItems = [
   { path: "/adapters", title: "平台", icon: Connection },
   { path: "/settings", title: "设置", icon: Setting },
 ];
-const baseMoreMobileNavItems = [
-  { path: "/open-apis", title: "开放接口", icon: Link },
-  { path: "/sdk", title: "SDK管理", icon: Document },
-  { path: "/replies/keywords", title: "关键字回复", icon: ChatDotRound },
-  { path: "/scheduled-tasks", title: "定时任务", icon: Timer },
-  { path: "/script-tasks", title: "脚本任务", icon: Document },
-  { path: "/plugin-tasks", title: "插件任务", icon: Cpu },
-  { path: "/script-envs", title: "脚本变量", icon: Setting },
-  { path: "/plugin-panels", title: "插件面板", icon: Grid },
-  { path: "/data", title: "数据管理", icon: Coin },
-  { path: "/statistics", title: "数据统计", icon: DataAnalysis },
-  { path: "/images", title: "图床管理", icon: Picture },
-  { path: "/backups", title: "备份中心", icon: FolderChecked },
-  { path: "/permissions", title: "权限控制", icon: Lock },
-  { path: "/users", title: "用户管理", icon: User },
-  { path: "/payments/config", title: "支付配置", icon: Money },
-  { path: "/payments/orders", title: "订单管理", icon: Tickets },
-  { path: "/dependencies", title: "依赖管理", icon: Box },
-  { path: "/runtime-profiles", title: "运行环境", icon: Setting },
-  { path: "/logs", title: "日志查看", icon: Document },
-  { path: "/developer-app-logs", title: "应用日志", icon: Document },
+// 手机「更多」：与桌面侧栏同顺序、按业务分组，入口与桌面保持一致
+const moreMobileNavGroups = [
+  {
+    title: "插件中心",
+    items: [
+      { path: "/script-envs", title: "脚本变量", icon: Setting },
+      { path: "/script-tasks", title: "脚本任务", icon: Document },
+      { path: "/plugin-tasks", title: "插件任务", icon: Cpu },
+      { path: "/open-apis", title: "开放接口", icon: Link },
+      { path: "/sdk", title: "SDK管理", icon: Document },
+      { path: "/plugin-panels", title: "插件面板", icon: Grid },
+    ],
+  },
+  {
+    title: "回复配置",
+    items: [
+      { path: "/replies/keywords", title: "关键字回复", icon: ChatLineRound },
+      { path: "/scheduled-tasks", title: "定时任务", icon: Timer },
+    ],
+  },
+  {
+    title: "数据中心",
+    items: [
+      { path: "/data", title: "数据管理", icon: Coin },
+      { path: "/statistics", title: "数据统计", icon: DataAnalysis },
+      { path: "/images", title: "图床管理", icon: Picture },
+      { path: "/backups", title: "备份中心", icon: FolderChecked },
+    ],
+  },
+  {
+    title: "平台配置",
+    items: [
+      { path: "/adapter-management", title: "适配器管理", icon: SetUp },
+      { path: "/chat", title: "网页聊天", icon: ChatDotRound, external: true },
+      { path: "/permissions", title: "权限控制", icon: Lock },
+      { path: "/users", title: "用户管理", icon: User },
+    ],
+  },
+  {
+    title: "支付管理",
+    items: [
+      { path: "/payments/config", title: "支付配置", icon: Money },
+      { path: "/payments/orders", title: "订单管理", icon: Tickets },
+    ],
+  },
+  {
+    title: "系统配置",
+    items: [
+      { path: "/runtime-profiles", title: "运行环境", icon: Setting },
+      { path: "/dependencies", title: "依赖管理", icon: Box },
+      { path: "/logs", title: "系统日志", icon: Document },
+      { path: "/developer-apps", title: "开发者应用", icon: Key },
+      { path: "/developer-app-logs", title: "应用日志", icon: Document },
+    ],
+  },
 ];
-const moreMobileNavItems = computed(() => baseMoreMobileNavItems);
+const moreMobileNavItems = computed(() =>
+  moreMobileNavGroups.flatMap((group) => group.items)
+);
 const isMoreActive = computed(() =>
   moreMobileNavItems.value.some((item) => activeMenu.value === item.path)
 );
+
+const openExternalNav = (path) => {
+  moreDrawerVisible.value = false;
+  window.open(router.resolve({ path }).href, "_blank", "noopener");
+};
 
 const handleMenuOpen = (index) => {
   submenuKeys
@@ -817,7 +873,6 @@ function normalizeExternalUrl(value) {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  filter: drop-shadow(0 2px 8px rgba(99, 102, 241, 0.3));
 }
 .logo-brand {
   display: inline-flex;
@@ -877,7 +932,7 @@ function normalizeExternalUrl(value) {
 .sidebar-menu :deep(.el-sub-menu__title) {
   color: var(--text-on-dark-muted);
   background: transparent;
-  transition: all var(--transition-normal);
+  transition: color var(--transition-normal), background-color var(--transition-normal);
   position: relative;
 }
 .sidebar-menu :deep(.el-menu-item:hover),
@@ -886,9 +941,9 @@ function normalizeExternalUrl(value) {
   background: var(--bg-sidebar-hover);
 }
 .sidebar-menu :deep(.el-menu-item.is-active) {
-  color: #fff;
-  background: var(--bg-sidebar-active);
-  box-shadow: 0 4px 12px var(--bg-sidebar-active-glow);
+  color: var(--brand-700);
+  background: var(--brand-50);
+  font-weight: 600;
 }
 .sidebar-menu :deep(.el-menu-item.is-active)::before {
   content: '';
@@ -898,7 +953,7 @@ function normalizeExternalUrl(value) {
   transform: translateY(-50%);
   width: 3px;
   height: 60%;
-  background: var(--brand-300);
+  background: var(--brand-600);
   border-radius: 0 3px 3px 0;
 }
 .menu-label-with-count {
@@ -917,13 +972,13 @@ function normalizeExternalUrl(value) {
   justify-content: center;
   font-size: 11px;
   line-height: 18px;
-  color: #fff;
-  background: #f56c6c;
-  box-shadow: 0 2px 6px rgba(245, 108, 108, 0.35);
+  color: var(--text-secondary);
+  background: var(--bg-surface-hover);
+  font-variant-numeric: tabular-nums;
 }
 .sidebar-menu :deep(.el-menu-item.is-active) .menu-count-badge {
-  background: #ff4d4f;
-  box-shadow: 0 2px 8px rgba(255, 77, 79, 0.45);
+  color: var(--brand-700);
+  background: var(--brand-100);
 }
 .sidebar-menu :deep(.el-sub-menu.is-opened > .el-sub-menu__title),
 .sidebar-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
@@ -957,7 +1012,7 @@ function normalizeExternalUrl(value) {
   flex-shrink: 0;
 }
 .sidebar-toggle:hover {
-  color: var(--brand-500);
+  color: var(--brand-600);
   background: var(--bg-surface-hover);
 }
 .header-right {
@@ -978,9 +1033,7 @@ function normalizeExternalUrl(value) {
   background: var(--bg-surface-hover);
 }
 .main-content {
-  background:
-    radial-gradient(ellipse at top, rgba(99, 102, 241, 0.025), transparent 50%),
-    var(--bg-base);
+  background: var(--bg-base);
   padding: 20px 20px 36px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -1034,7 +1087,7 @@ function normalizeExternalUrl(value) {
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     background: var(--bg-sidebar);
     border-top: 1px solid var(--border-on-dark);
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.16);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
   }
 
   .mobile-tabbar-item {
@@ -1053,7 +1106,7 @@ function normalizeExternalUrl(value) {
     background: transparent;
     font: inherit;
     font-size: 12px;
-    transition: all var(--transition-normal);
+    transition: color var(--transition-normal), background-color var(--transition-normal);
   }
 
   .mobile-tabbar-item .el-icon {
@@ -1072,9 +1125,9 @@ function normalizeExternalUrl(value) {
   }
 
   .mobile-tabbar-item.active {
-    color: #fff;
-    background: var(--brand-500);
-    box-shadow: 0 2px 8px var(--bg-sidebar-active-glow);
+    color: var(--brand-700);
+    background: var(--brand-50);
+    font-weight: 600;
   }
 
   .mobile-more-drawer :deep(.el-drawer) {
@@ -1083,39 +1136,53 @@ function normalizeExternalUrl(value) {
 
   .mobile-more-drawer :deep(.el-drawer__header) {
     margin-bottom: 0;
-    padding: 16px 18px 8px;
+    padding: 16px 18px 4px;
     font-weight: 600;
   }
 
   .mobile-more-drawer :deep(.el-drawer__body) {
-    padding: 12px 16px calc(18px + env(safe-area-inset-bottom));
+    padding: 4px 16px calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-more-group + .mobile-more-group {
+    margin-top: 14px;
+  }
+
+  .mobile-more-group-title {
+    margin: 0 0 6px;
+    padding: 0 2px;
+    color: var(--text-tertiary);
+    font-size: 12px;
+    line-height: 20px;
   }
 
   .mobile-more-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .mobile-more-item {
     min-width: 0;
-    height: 74px;
-    display: flex;
-    flex-direction: column;
+    height: 36px;
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    color: var(--text-secondary);
+    gap: 6px;
+    padding: 0 12px;
+    color: var(--text-primary);
     text-decoration: none;
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     background: var(--bg-surface);
-    font-size: 12px;
-    transition: all var(--transition-normal);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: color var(--transition-normal), background-color var(--transition-normal), border-color var(--transition-normal);
   }
 
   .mobile-more-item .el-icon {
-    font-size: 20px;
+    font-size: 16px;
+    color: var(--text-secondary);
   }
 
   .mobile-more-item span {
@@ -1126,15 +1193,13 @@ function normalizeExternalUrl(value) {
   }
 
   .mobile-more-item.active {
-    color: var(--brand-500);
-    border-color: var(--border-brand);
+    color: var(--brand-700);
+    border-color: var(--brand-200);
     background: var(--brand-50);
   }
-}
 
-@media (max-width: 380px) {
-  .mobile-more-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .mobile-more-item.active .el-icon {
+    color: var(--brand-600);
   }
 }
 </style>
@@ -1311,7 +1376,7 @@ function normalizeExternalUrl(value) {
   background: var(--bg-sidebar-hover);
 }
 .el-popper.el-menu--popup .el-menu-item.is-active {
-  color: #fff;
-  background: var(--bg-sidebar-active);
+  color: var(--brand-700);
+  background: var(--brand-50);
 }
 </style>

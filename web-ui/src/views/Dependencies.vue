@@ -39,9 +39,10 @@
       </div>
 
       <el-alert
+        v-if="!activeProfile"
         class="version-tip"
-        :title="activeProfileTip"
-        type="info"
+        title="当前运行时没有可用运行环境，请先到「运行环境」页面启用或新增 Profile"
+        type="warning"
         show-icon
         :closable="false"
       />

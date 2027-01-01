@@ -37,7 +37,7 @@
       <div class="mobile-filter-panel">
         <div class="mobile-search-row">
           <el-input v-model="filters.order_no" placeholder="输入订单号快速查询" clearable @keyup.enter="handleSearch" />
-          <el-button type="primary" :loading="loading" @click="handleSearch">查</el-button>
+          <el-button type="primary" :loading="loading" @click="handleSearch">搜索订单</el-button>
           <el-button @click="mobileFiltersVisible = !mobileFiltersVisible">
             {{ mobileFiltersVisible ? '收起' : `筛选${advancedFilterCount ? `(${advancedFilterCount})` : ''}` }}
           </el-button>
@@ -106,7 +106,7 @@
           <el-table-column label="操作" width="190" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDetail(row.order_no)">详情</el-button>
-              <el-button v-if="canQuery(row)" link type="warning" :loading="queryingOrder === row.order_no" @click="queryOrder(row.order_no)">查询</el-button>
+              <el-button v-if="canQuery(row)" link type="warning" :loading="queryingOrder === row.order_no" @click="queryOrder(row.order_no)">查询支付状态</el-button>
               <el-button link type="danger" :loading="deletingOrderNo === row.order_no" @click="deleteOrder(row)">删除</el-button>
             </template>
           </el-table-column>
@@ -149,7 +149,7 @@
               :disabled="!canQuery(row)"
               :loading="queryingOrder === row.order_no"
               @click="queryOrder(row.order_no)"
-            >查询</el-button>
+            >查询支付状态</el-button>
             <el-button
               size="small"
               type="danger"
@@ -527,7 +527,7 @@ onMounted(() => {
   .desktop-orders-table { display: none; }
   .mobile-orders-grid { flex: 1 1 0; min-height: 0; display: grid; align-content: start; gap: 10px; overflow-y: auto; overflow-x: hidden; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
   .mobile-order-card { padding: 12px; border: 1px solid #ebeef5; border-radius: 12px; background: #fff; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05); }
-  .mobile-order-card.selected { border-color: #409eff; background: #f5faff; }
+  .mobile-order-card.selected { border-color: var(--brand-500); background: var(--brand-50); }
   .mobile-order-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: flex-start; gap: 10px; }
   .mobile-order-title { min-width: 0; display: grid; gap: 4px; }
   .mobile-order-title strong { color: #303133; word-break: break-word; overflow-wrap: anywhere; }

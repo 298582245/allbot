@@ -58,6 +58,29 @@
           </el-table-column>
         </el-table>
         <div v-else class="empty-state"><el-empty description="暂无插件任务" /></div>
+        <!-- 手机：卡片列表替代宽表格，优先露出插件、状态和操作 -->
+        <div v-if="items.length > 0" class="mobile-list">
+          <div v-for="row in items" :key="row.id" class="mobile-item">
+            <div class="mobile-item-head">
+              <span class="mobile-item-title">{{ row.plugin_id || '-' }}</span>
+              <span class="mobile-item-status">
+                <span class="status-dot" :class="`is-${statusType(row.status)}`"></span>
+                {{ statusText(row.status) }}
+              </span>
+            </div>
+            <div class="mobile-item-meta">来源：{{ sourceText(row) }}</div>
+            <div class="mobile-item-content">{{ row.content || '-' }}</div>
+            <div class="mobile-item-meta">
+              已执行 {{ Number(row.run_total || 0).toLocaleString() }} 次 · 开始 {{ formatTime(row.started_at) }}
+              <template v-if="!isActive(row.status)"> · 结束 {{ formatTime(row.finished_at) }}</template>
+            </div>
+            <div class="mobile-item-actions">
+              <el-button size="small" @click="openLog(row)">日志</el-button>
+              <el-button size="small" type="warning" plain :disabled="!isActive(row.status)" :loading="stoppingId === row.id" @click="stopItem(row)">停止</el-button>
+              <el-button size="small" type="danger" plain :loading="deletingId === row.id" @click="deleteItem(row)">删除</el-button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <StdPagination v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="[10, 20, 50, 100]" @current-change="loadItems" @size-change="handlePageSizeChange" />
@@ -217,12 +240,22 @@ pre { max-height: 45vh; overflow: auto; padding: 14px; margin: 0; border-radius:
 .error-log { color: #fecaca; }
 .form-tip { color: var(--el-text-color-secondary); font-size: 12px; margin-left: 12px; }
 .mobile-info-button { display: none; }
+.mobile-list { display: none; }
+.mobile-item { padding: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); display: flex; flex-direction: column; gap: 6px; }
+.mobile-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mobile-item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.mobile-item-status { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 12px; color: var(--text-secondary); }
+.mobile-item-meta { font-size: 12px; color: var(--text-tertiary); }
+.mobile-item-content { font-size: 13px; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+.mobile-item-actions { display: flex; gap: 8px; margin-top: 4px; }
 @media (max-width: 760px) {
   .card-header { flex-direction: column; }
   .header-actions { width: 100%; justify-content: space-between; }
   .subtitle { display: none; }
   .mobile-info-button { display: inline-flex; }
   .search-bar .el-input, .search-bar .el-select { width: 100%; }
-  .table-area :deep(.el-table) { min-width: 900px; }
+  .table-area { min-height: 0; }
+  .table-area :deep(.el-table) { display: none; }
+  .mobile-list { display: flex; flex-direction: column; gap: 8px; }
 }
 </style>

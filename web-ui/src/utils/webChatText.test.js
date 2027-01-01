@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { formatMarkdownInline, formatTextLinks } from './webChatText.js'
+import { formatMarkdownInline, formatTextLinks, renderMarkdown } from './webChatText.js'
 
 test('formatTextLinks converts every complete URL', () => {
   const first = 'https://example.com/path?a=1&b=2'
@@ -75,6 +75,49 @@ test('formatMarkdownInline preserves balanced parentheses in explicit links', ()
   const actual = formatMarkdownInline('[示例](https://example.com/a_(b))')
 
   assert.equal(actual, '<a href="https://example.com/a_(b)" target="_blank" rel="noopener noreferrer">示例</a>')
+})
+
+test('renderMarkdown renders aligned tables and formats cell markdown', () => {
+  const actual = renderMarkdown('| Name | Count |\n| :--- | ---: |\n| **Alpha** | 3 |')
+
+  assert.equal(actual, '<div class="markdown-table-wrap"><table class="markdown-table"><thead><tr><th class="markdown-align-left">Name</th><th class="markdown-align-right">Count</th></tr></thead><tbody><tr><td class="markdown-align-left"><strong>Alpha</strong></td><td class="markdown-align-right">3</td></tr></tbody></table></div>')
+})
+
+test('renderMarkdown keeps escaped and code-span pipes inside table cells', () => {
+  const actual = renderMarkdown('| Text | Value |\n| --- | --- |\n| a\\|b | `x|y` |')
+
+  assert.match(actual, /<td class="markdown-align-left">a\|b<\/td>/)
+  assert.match(actual, /<td class="markdown-align-left"><code>x\|y<\/code><\/td>/)
+})
+
+test('renderMarkdown keeps table-like lines inside fenced code blocks', () => {
+  const actual = renderMarkdown('```text\n| A | B |\n| --- | --- |\n```')
+
+  assert.match(actual, /<code data-lang="text">\| A \| B \|\n\| --- \| --- \|<\/code>/)
+  assert.doesNotMatch(actual, /<table/)
+})
+
+test('renderMarkdown renders unordered, ordered, nested and task lists', () => {
+  const actual = renderMarkdown('- one\n  - nested\n- two\n+ three\n\n1. first\n2. second\n\n- [x] done\n- [ ] todo')
+
+  assert.match(actual, /<ul><li>one<ul><li>nested<\/li><\/ul><\/li><li>two<\/li><li>three<\/li><\/ul>/)
+  assert.match(actual, /<ol><li>first<\/li><li>second<\/li><\/ol>/)
+  assert.match(actual, /<li class="markdown-task"><input type="checkbox" disabled checked> done/)
+  assert.match(actual, /<li class="markdown-task"><input type="checkbox" disabled> todo/)
+  assert.match(renderMarkdown('-'), /<ul><li><\/li><\/ul>/)
+})
+
+test('renderMarkdown renders quotes, horizontal rules, images and strikethrough', () => {
+  const actual = renderMarkdown('> quote\n\n---\n\n![alt](https://example.com/a.png) ~~old~~')
+
+  assert.match(actual, /<blockquote><p>quote<\/p><\/blockquote>/)
+  assert.match(actual, /<hr>/)
+  assert.match(actual, /<img src="https:\/\/example.com\/a.png" alt="alt" loading="lazy">/)
+  assert.match(actual, /<del>old<\/del>/)
+})
+
+test('formatMarkdownInline supports underscore emphasis', () => {
+  assert.equal(formatMarkdownInline('__strong__ and _emphasis_'), '<strong>strong</strong> and <em>emphasis</em>')
 })
 
 test('formatMarkdownInline escapes HTML in explicit link text', () => {

@@ -55,6 +55,8 @@ const code = ref('')
 const sha256 = ref('')
 const dirty = computed(() => editable.value && code.value !== originalCode.value)
 const collapsed = ref(false)
+// 手机上文件树会占去三成编辑高度，打开文件后自动收起
+const mobileLayout = window.matchMedia('(max-width: 768px)')
 const editorContainer = ref(null)
 let editor = null
 let disposed = false
@@ -95,6 +97,7 @@ function containsPath(nodes, path) {
 }
 
 async function loadFile(path) {
+  if (mobileLayout.matches) collapsed.value = true
   const result = await getAdapterCode(props.platform, { path })
   if (disposed) return
   destroyEditor()
@@ -168,20 +171,20 @@ onBeforeUnmount(() => { disposed = true; destroyEditor() })
 
 <style scoped>
 .editor-layout { height: 65vh; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr); }
-.file-panel { min-width: 0; overflow: auto; padding: 14px; border-right: 1px solid #ebeef5; background: #fafafa; }
+.file-panel { min-width: 0; overflow: auto; padding: 14px; border-right: 1px solid var(--border-default); background: var(--bg-base); }
 .file-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .file-panel-title { font-weight: 600; }
 .mobile-collapse-button { display: none; }
 .tree-node { display: inline-flex; align-items: center; gap: 6px; }
 .editor-main { min-width: 0; min-height: 0; overflow: hidden; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-.code-panel-header { color: #606266; font-size: 13px; overflow-wrap: anywhere; }
-.code-editor-container { flex: 1; min-height: 0; border: 1px solid #dcdfe6; border-radius: 4px; overflow: hidden; }
+.code-panel-header { color: var(--text-secondary); font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
+.code-editor-container { flex: 1; min-height: 0; border: 1px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; }
 .code-editor-container :deep(.cm-editor) { height: 100%; font-size: 14px; }
 .code-editor-container :deep(.cm-scroller) { overflow: auto; }
 @media (max-width: 768px) {
   .editor-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(100px, 30%) minmax(0, 1fr); }
   .editor-layout.file-panel-collapsed { grid-template-rows: 48px minmax(0, 1fr); }
-  .file-panel { border-right: 0; border-bottom: 1px solid #ebeef5; padding: 10px; }
+  .file-panel { border-right: 0; border-bottom: 1px solid var(--border-default); padding: 10px; }
   .mobile-collapse-button { display: inline-flex; }
   .file-panel-collapsed .file-panel :deep(.el-tree) { display: none; }
   .editor-main { padding: 10px 0; }

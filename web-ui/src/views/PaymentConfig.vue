@@ -235,6 +235,35 @@
               </template>
             </el-table-column>
           </el-table>
+          <!-- 手机：支付方式改为卡片编辑，替代宽表格 -->
+          <div class="payment-methods-mobile">
+            <div v-for="(row, index) in paymentSettings.methods" :key="index" class="payment-method-item">
+              <div class="payment-method-head">
+                <span class="payment-method-title">{{ row.label || row.code || '新支付方式' }}</span>
+                <el-button type="danger" link size="small" @click="removeMethod(index)">删除</el-button>
+              </div>
+              <label class="payment-method-field">
+                <span>标识（code）</span>
+                <el-input v-model="row.code" placeholder="points/alipay" />
+              </label>
+              <label class="payment-method-field">
+                <span>显示名称（label）</span>
+                <el-input v-model="row.label" placeholder="显示名称" />
+              </label>
+              <label class="payment-method-field">
+                <span>通道（provider）</span>
+                <el-select v-model="row.provider" allow-create filterable default-first-option placeholder="provider">
+                  <el-option label="points" value="points" />
+                  <el-option label="epay" value="epay" />
+                  <el-option label="alipay_bill" value="alipay_bill" />
+                </el-select>
+              </label>
+              <div class="payment-method-field payment-method-switch">
+                <span>启用</span>
+                <el-switch v-model="row.enabled" />
+              </div>
+            </div>
+          </div>
         </section>
 
         <div class="form-actions">
@@ -572,6 +601,13 @@ function normalizePaymentMethod(value) {
 .hidden-file-input { display: none; }
 .compact-input { width: 180px; }
 .payment-methods-table { width: 100%; }
+.payment-methods-mobile { display: none; }
+.payment-method-item { padding: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); display: flex; flex-direction: column; gap: 10px; }
+.payment-method-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.payment-method-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.payment-method-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.payment-method-field :deep(.el-select) { width: 100%; }
+.payment-method-switch { flex-direction: row; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text-primary); }
 .form-actions { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; gap: 10px; padding: 12px 0 0; background: linear-gradient(180deg, rgba(255,255,255,0), #fff 28%); }
 @media (max-width: 768px) {
   .page-shell { height: calc(100dvh - 52px - 76px - 24px); overflow: hidden; }
@@ -587,6 +623,8 @@ function normalizePaymentMethod(value) {
   .payment-config :deep(.el-form-item__content) { margin-left: 0 !important; }
   .payment-config :deep(.el-input-number), .compact-input { width: 100%; }
   .hint { display: block; margin: 6px 0 0; }
+  .payment-methods-table { display: none; }
+  .payment-methods-mobile { display: flex; flex-direction: column; gap: 8px; }
   .form-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 10px; }
   .form-actions .el-button { width: 100%; margin-left: 0; }
 }

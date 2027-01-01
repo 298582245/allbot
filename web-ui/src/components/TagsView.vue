@@ -2,15 +2,18 @@
   <div class="tags-view">
     <button
       v-show="showScrollBtn"
+      type="button"
       class="scroll-btn"
       :class="{ disabled: atStart }"
+      :disabled="atStart"
+      aria-label="向左滚动页签"
       @click="scrollByDir(-1)"
     >
       <el-icon><ArrowLeft /></el-icon>
     </button>
 
     <div ref="scrollRef" class="tags-scroll" @scroll="checkScrollState">
-      <div class="tags-list">
+      <div class="tags-list" role="tablist">
         <div
           v-for="tab in tabsStore.visitedTabs"
           :key="tab.path"
@@ -20,8 +23,15 @@
             dragging: draggedPath === tab.path,
             'drag-over': dragOverPath === tab.path && draggedPath !== tab.path
           }"
+          role="tab"
+          :aria-selected="tab.path === tabsStore.activeTabPath"
+          :aria-label="tab.title"
+          tabindex="0"
           draggable="true"
           @click="handleClick(tab)"
+          @keydown.enter.prevent="handleClick(tab)"
+          @keydown.space.prevent="handleClick(tab)"
+          @keydown.delete="handleClose(tab)"
           @contextmenu.prevent="handleContextMenu($event, tab)"
           @dragstart="onDragStart($event, tab)"
           @dragover.prevent="onDragOver($event, tab)"
@@ -31,21 +41,28 @@
         >
           <span class="tag-dot" v-if="tab.path === tabsStore.activeTabPath"></span>
           <span class="tag-title">{{ tab.title }}</span>
-          <el-icon
+          <button
             v-if="!tabsStore.isAffix(tab.path)"
+            type="button"
             class="tag-close"
+            :aria-label="`关闭${tab.title}`"
             @click.stop="handleClose(tab)"
           >
-            <Close />
-          </el-icon>
+            <el-icon>
+              <Close />
+            </el-icon>
+          </button>
         </div>
       </div>
     </div>
 
     <button
       v-show="showScrollBtn"
+      type="button"
       class="scroll-btn"
       :class="{ disabled: atEnd }"
+      :disabled="atEnd"
+      aria-label="向右滚动页签"
       @click="scrollByDir(1)"
     >
       <el-icon><ArrowRight /></el-icon>
@@ -54,24 +71,25 @@
     <ul
       v-if="contextMenu.visible"
       class="context-menu"
+      role="menu"
       :style="{ left: contextMenu.x + 'px', top: contextMenu.y + 'px' }"
     >
-      <li @click="handleContextAction('refresh')">
+      <li role="menuitem" tabindex="0" @click="handleContextAction('refresh')" @keydown.enter.prevent="handleContextAction('refresh')">
         <el-icon><Refresh /></el-icon>刷新
       </li>
-      <li v-if="contextMenu.tab && !tabsStore.isAffix(contextMenu.tab.path)" @click="handleContextAction('close')">
+      <li v-if="contextMenu.tab && !tabsStore.isAffix(contextMenu.tab.path)" role="menuitem" tabindex="0" @click="handleContextAction('close')" @keydown.enter.prevent="handleContextAction('close')">
         <el-icon><Close /></el-icon>关闭
       </li>
-      <li @click="handleContextAction('closeOthers')">
+      <li role="menuitem" tabindex="0" @click="handleContextAction('closeOthers')" @keydown.enter.prevent="handleContextAction('closeOthers')">
         <el-icon><CircleClose /></el-icon>关闭其他
       </li>
-      <li @click="handleContextAction('closeLeft')">
+      <li role="menuitem" tabindex="0" @click="handleContextAction('closeLeft')" @keydown.enter.prevent="handleContextAction('closeLeft')">
         <el-icon><Back /></el-icon>关闭左侧
       </li>
-      <li @click="handleContextAction('closeRight')">
+      <li role="menuitem" tabindex="0" @click="handleContextAction('closeRight')" @keydown.enter.prevent="handleContextAction('closeRight')">
         <el-icon><Right /></el-icon>关闭右侧
       </li>
-      <li @click="handleContextAction('closeAll')">
+      <li role="menuitem" tabindex="0" @click="handleContextAction('closeAll')" @keydown.enter.prevent="handleContextAction('closeAll')">
         <el-icon><Remove /></el-icon>全部关闭
       </li>
     </ul>
@@ -286,12 +304,16 @@ watch(() => route.path, () => {
   cursor: pointer;
   border-radius: 4px;
   flex-shrink: 0;
-  transition: all 0.15s;
+  transition: color var(--transition-fast, 0.15s), background-color var(--transition-fast, 0.15s);
 }
 
 .scroll-btn:hover {
-  color: var(--brand-500, #6366f1);
+  color: var(--brand-600, #4f46e5);
   background: var(--bg-surface-hover, #f5f7fa);
+}
+
+.scroll-btn:focus-visible {
+  outline: 2px solid var(--brand-300);
 }
 
 .scroll-btn.disabled {
@@ -341,18 +363,24 @@ watch(() => route.path, () => {
 }
 
 .tag-item:hover {
-  color: var(--brand-500, #6366f1);
+  color: var(--brand-600, #4f46e5);
   background: var(--bg-surface-hover, #f5f7fa);
 }
 
+.tag-item:focus-visible {
+  outline: 2px solid var(--brand-300);
+  outline-offset: -2px;
+}
+
 .tag-item.active {
-  color: #fff;
-  background: var(--brand-500, #6366f1);
+  color: var(--brand-700, #4338ca);
+  background: var(--brand-50, #eef2ff);
+  font-weight: 600;
 }
 
 .tag-item.active:hover {
-  color: #fff;
-  background: var(--brand-600, #4f46e5);
+  color: var(--brand-700, #4338ca);
+  background: var(--brand-100, #e0e7ff);
 }
 
 .tag-item.dragging {
@@ -370,7 +398,7 @@ watch(() => route.path, () => {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: var(--brand-500, #6366f1);
+  background: var(--brand-600, #4f46e5);
   z-index: 1;
 }
 
@@ -378,7 +406,7 @@ watch(() => route.path, () => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.8);
+  background: var(--brand-600, #4f46e5);
   flex-shrink: 0;
 }
 
@@ -391,20 +419,29 @@ watch(() => route.path, () => {
 }
 
 .tag-close {
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
   border-radius: 50%;
-  padding: 1px;
-  transition: background 0.15s;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--transition-fast, 0.15s);
   flex-shrink: 0;
 }
 
 .tag-close:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(99, 102, 241, 0.16);
 }
 
-.tag-item:not(.active) .tag-close:hover {
-  background: #e0e0e0;
-  color: var(--text-primary, #303133);
+.tag-close:focus-visible {
+  outline: 2px solid var(--brand-300);
+  outline-offset: 1px;
 }
 
 .context-menu {
@@ -431,9 +468,11 @@ watch(() => route.path, () => {
   transition: background 0.15s;
 }
 
-.context-menu li:hover {
+.context-menu li:hover,
+.context-menu li:focus-visible {
   background: var(--bg-surface-hover, #f5f7fa);
-  color: var(--brand-500, #6366f1);
+  color: var(--brand-600, #4f46e5);
+  outline: none;
 }
 
 .context-menu li .el-icon {

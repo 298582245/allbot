@@ -46,28 +46,29 @@
             >
           </el-radio-group>
         </div>
-        <div class="batch-actions">
+        <div v-if="hasSelection" class="batch-actions">
           <span class="selected-count">已选 {{ selectedItems.length }} 项</span>
           <el-button
             size="small"
-            type="success"
-            :disabled="!hasSelection || !!batchAction"
+            plain
+            :disabled="!!batchAction"
             :loading="batchAction === 'enable'"
             @click="batchToggleEnabled(true)"
             >开启</el-button
           >
           <el-button
             size="small"
-            type="warning"
-            :disabled="!hasSelection || !!batchAction"
+            plain
+            :disabled="!!batchAction"
             :loading="batchAction === 'disable'"
             @click="batchToggleEnabled(false)"
-            >停止</el-button
+            >关闭</el-button
           >
           <el-button
             size="small"
+            plain
             type="danger"
-            :disabled="!hasSelection || !!batchAction"
+            :disabled="!!batchAction"
             :loading="batchAction === 'delete'"
             @click="deleteSelectedItems"
             >删除</el-button
@@ -115,11 +116,9 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="120">
+          <el-table-column label="状态" width="100">
             <template #default="{ row }">
-              <el-tag :type="row.enabled ? 'success' : 'info'">{{
-                row.enabled ? "启用" : "禁用"
-              }}</el-tag>
+              <span class="task-status"><span class="status-dot" :class="{ 'is-success': row.enabled }"></span>{{ row.enabled ? "开启" : "关闭" }}</span>
             </template>
           </el-table-column>
           <el-table-column label="是否循环" width="100">
@@ -128,7 +127,7 @@
           <el-table-column label="表达式" width="190" show-overflow-tooltip>
             <template #default="{ row }">{{ row.cron }}</template>
           </el-table-column>
-          <el-table-column label="伪造身份" min-width="220">
+          <el-table-column label="触发身份" min-width="220">
             <template #default="{ row }">
               <el-tooltip
                 class="task-identity-tooltip"
@@ -159,17 +158,16 @@
               formatTime(row.next_run_at)
             }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="220" fixed="right">
+          <el-table-column label="操作" width="250" fixed="right">
             <template #default="{ row }">
               <el-button
                 size="small"
-                type="success"
                 :loading="runningId === row.id"
                 @click="runItem(row)"
-                >执行</el-button
+                >立即执行</el-button
               >
               <el-button size="small" @click="openDialog(row)">编辑</el-button>
-              <el-button size="small" type="danger" @click="deleteItem(row)"
+              <el-button size="small" plain type="danger" @click="deleteItem(row)"
                 >删除</el-button
               >
             </template>
@@ -202,25 +200,23 @@
                 ID <span class="id-with-pin"><span class="pin-id">{{ row.id }}</span><svg v-if="row.pinned" class="pin-icon" viewBox="0 0 24 24" width="14" height="14"><path d="M16 9V4l1-1V2H7v1l1 1v5l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z" fill="currentColor"/></svg></span>
               </span>
             </div>
-            <el-tag :type="row.enabled ? 'success' : 'info'" effect="plain">
-              {{ row.enabled ? "启用" : "禁用" }}
-            </el-tag>
+            <span class="task-status"><span class="status-dot" :class="{ 'is-success': row.enabled }"></span>{{ row.enabled ? "开启" : "关闭" }}</span>
           </div>
           <div class="mobile-task-fields">
             <div><span>是否循环</span><strong>{{ isScheduledTaskRepeating(row) ? "是" : "否" }}</strong></div>
             <div><span>来源</span><strong>{{ sourceName(row.source) }}</strong></div>
             <div v-if="row.plugin_id"><span>插件</span><strong>{{ row.plugin_id }}</strong></div>
             <div><span>表达式</span><strong>{{ row.cron }}</strong></div>
-            <div><span>身份</span><strong class="task-identity-value" :title="taskIdentityText(row)">{{ taskIdentityText(row) }}</strong></div>
+            <div><span>触发身份</span><strong class="task-identity-value" :title="taskIdentityText(row)">{{ taskIdentityText(row) }}</strong></div>
             <div><span>会话</span><strong class="task-identity-value" :title="taskSessionText(row)">{{ taskSessionText(row) }}</strong></div>
             <div><span>备注</span><strong>{{ row.description || "-" }}</strong></div>
             <div><span>上次执行</span><strong>{{ formatTime(row.last_run_at) }}</strong></div>
             <div><span>下次执行</span><strong>{{ formatTime(row.next_run_at) }}</strong></div>
           </div>
           <div class="mobile-task-actions">
-            <el-button size="small" type="success" :loading="runningId === row.id" @click="runItem(row)">启动</el-button>
+            <el-button size="small" :loading="runningId === row.id" @click="runItem(row)">立即执行</el-button>
             <el-button size="small" @click="openDialog(row)">编辑</el-button>
-            <el-button size="small" type="danger" @click="deleteItem(row)">删除</el-button>
+            <el-button size="small" plain type="danger" @click="deleteItem(row)">删除</el-button>
           </div>
         </article>
         <el-empty v-if="!loading && pagedItems.length === 0" description="暂无定时任务" />
@@ -251,7 +247,7 @@
             placeholder="插件任务用于更新同一条定时"
           />
         </el-form-item>
-        <el-form-item label="启用">
+        <el-form-item label="开启">
           <el-switch v-model="form.enabled" />
         </el-form-item>
         <el-form-item label="置顶">
@@ -397,7 +393,7 @@ const page = ref(1);
 const pageSize = ref(20);
 const form = reactive(createEmptyForm());
 const pageDescription =
-  "定时伪造用户消息触发插件指令；插件声明的任务也可以在这里修改。";
+  "定时以用户身份触发插件指令；插件声明的任务也可以在这里修改。";
 
 const showPageDescription = () => {
   ElMessageBox.alert(pageDescription, "定时任务说明", {
@@ -577,7 +573,7 @@ const clearSelection = () => {
 };
 
 const batchToggleEnabled = async (enabled) => {
-  const actionName = enabled ? "启动" : "关闭";
+  const actionName = enabled ? "开启" : "关闭";
   const pendingItems = selectedItems.value.filter(
     (item) => Boolean(item.enabled) !== enabled
   );
@@ -863,7 +859,7 @@ function formatTime(value) {
 }
 .subtitle {
   margin-top: 6px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -887,8 +883,14 @@ function formatTime(value) {
   max-width: 100%;
 }
 .selected-count {
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 13px;
+  white-space: nowrap;
+}
+.task-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
 }
 .table-area {
@@ -943,14 +945,14 @@ function formatTime(value) {
   text-align: right;
 }
 .pin-icon {
-  color: #6366f1;
+  color: var(--brand-500);
   flex-shrink: 0;
 }
 .task-desc,
 .plugin-id,
 .hint {
   margin-top: 4px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
 }
 .task-identity-tooltip {
@@ -971,7 +973,7 @@ function formatTime(value) {
   width: 100%;
 }
 .user-account-union {
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
   min-width: 0;
   overflow: hidden;
@@ -1041,14 +1043,14 @@ function formatTime(value) {
   }
   .mobile-task-card {
     padding: 12px;
-    border: 1px solid #e4e7ed;
-    border-radius: 10px;
-    background: #fff;
-    transition: border-color 0.2s, background 0.2s;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    transition: border-color var(--transition-normal), background-color var(--transition-normal);
   }
   .mobile-task-card.selected {
-    border-color: #6366f1;
-    background: #f5f3ff;
+    border-color: var(--brand-200);
+    background: var(--brand-50);
   }
   .mobile-task-head {
     display: flex;
@@ -1069,18 +1071,18 @@ function formatTime(value) {
   .mobile-task-title .task-name {
     font-size: 14px;
     font-weight: 600;
-    color: #303133;
+    color: var(--text-primary);
   }
   .mobile-task-id {
     font-size: 12px;
-    color: #909399;
+    color: var(--text-tertiary);
   }
   .mobile-task-fields {
     display: grid;
     gap: 6px;
     font-size: 12px;
     padding: 8px 0;
-    border-top: 1px solid #f0f2f5;
+    border-top: 1px solid var(--border-subtle);
   }
   .mobile-task-fields > div {
     display: flex;
@@ -1090,12 +1092,12 @@ function formatTime(value) {
     min-width: 0;
   }
   .mobile-task-fields span {
-    color: #909399;
+    color: var(--text-tertiary);
     flex-shrink: 0;
   }
   .mobile-task-fields strong {
     min-width: 0;
-    color: #303133;
+    color: var(--text-primary);
     font-weight: 500;
     text-align: right;
     word-break: break-word;
@@ -1115,7 +1117,7 @@ function formatTime(value) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     padding-top: 10px;
-    border-top: 1px solid #f0f2f5;
+    border-top: 1px solid var(--border-subtle);
   }
   .mobile-task-actions .el-button {
     width: 100%;

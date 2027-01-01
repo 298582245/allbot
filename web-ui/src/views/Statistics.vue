@@ -60,10 +60,11 @@
           <template #header>
             <div class="chart-card-header">
               <span>脚本运行结果</span>
-              <el-tag effect="plain">成功率 {{ formatPercent(scriptTasks.success, scriptTasks.total) }}%</el-tag>
+              <el-tag effect="plain">{{ hasTaskSample ? `成功率 ${formatPercent(scriptTasks.success, scriptTasks.total)}%` : '暂无样本' }}</el-tag>
             </div>
           </template>
-          <div ref="taskChartRef" class="chart"></div>
+          <div ref="taskChartRef" class="chart" v-show="hasTaskSample"></div>
+          <el-empty v-show="!hasTaskSample" description="暂无脚本运行记录，产生记录后显示成功率" :image-size="80" />
         </el-card>
       </el-col>
     </el-row>
@@ -263,13 +264,18 @@ const overviewItems = computed(() => [
   { title: '脚本运行', value: formatCompact(scriptTasks.value.total), desc: `失败 ${formatCompact(scriptTasks.value.failed)} 次，今日 ${formatCompact(scriptTasks.value.today)} 次` },
   { title: '图床资产', value: formatCompact(images.value.total_assets), desc: formatSize(images.value.total_size_bytes) },
   { title: '备份文件', value: formatCompact(backups.value.file_count), desc: formatSize(backups.value.total_size_bytes) },
-  { title: '插件启用率', value: `${formatPercent(system.value.enabled_plugin_count, system.value.plugin_count)}%`, desc: `${system.value.enabled_plugin_count || 0}/${system.value.plugin_count || 0} 已启用` }
+  {
+    title: '插件启用率',
+    value: hasSample(system.value.plugin_count) ? `${formatPercent(system.value.enabled_plugin_count, system.value.plugin_count)}%` : '—',
+    desc: hasSample(system.value.plugin_count) ? `${system.value.enabled_plugin_count || 0}/${system.value.plugin_count || 0} 已启用` : '暂无插件'
+  }
 ])
 
 const hasPaymentData = computed(() => {
   const p = payments.value
   return Number(p.paid_orders || 0) + Number(p.pending_orders || 0) + Number(p.failed_orders || 0) + Number(p.expired_orders || 0) + Number(p.cancelled_orders || 0) > 0
 })
+const hasTaskSample = computed(() => hasSample(scriptTasks.value.total))
 const hasImageData = computed(() => (images.value.by_content_type || []).some(item => Number(item.count || 0) > 0))
 const hasStorageData = computed(() => Number(images.value.total_size_bytes || 0) > 0 || Number(backups.value.total_size_bytes || 0) > 0 || Number(logs.value.total_size_bytes || 0) > 0)
 const showOverviewCharts = computed(() => !isMobile.value || mobileTab.value === 'overview')
@@ -393,11 +399,11 @@ function renderTaskChart() {
   if (!taskChart) taskChart = echarts.init(taskChartRef.value)
   taskChart.resize()
   const successRate = formatPercent(scriptTasks.value.success, scriptTasks.value.total)
-  const solidColor = successRate >= 90 ? '#22c55e' : successRate >= 70 ? '#f59e0b' : '#ef4444'
+  const solidColor = successRate >= 90 ? '#16a34a' : successRate >= 70 ? '#d97706' : '#dc2626'
   taskChart.setOption({
     tooltip: { formatter: `脚本成功率<br/>${successRate}%<br/>失败 ${formatCompact(scriptTasks.value.failed)} / 总计 ${formatCompact(scriptTasks.value.total)}` },
     series: [
-      { type: 'gauge', radius: '90%', center: ['50%', '58%'], startAngle: 200, endAngle: -20, min: 0, max: 100, axisLine: { lineStyle: { width: 18, color: [[0.5, '#ef4444'], [0.7, '#f59e0b'], [0.9, '#84cc16'], [1, '#22c55e']] } }, progress: { show: false }, pointer: { show: true, icon: 'path://M1,0 L0.15,-0.3 L0,-0.5 L0,0.5 L0.15,0.3 Z', length: '68%', width: 6, itemStyle: { color: '#475569' } }, anchor: { show: true, size: 14, itemStyle: { color: '#475569', borderColor: '#fff', borderWidth: 3 } }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false }, detail: { valueAnimation: true, formatter: '{value}%', color: solidColor, fontSize: 38, fontWeight: 800, offsetCenter: [0, '16%'] }, title: { offsetCenter: [0, '44%'], color: '#64748b', fontSize: 13 }, data: [{ value: successRate, name: `成功 ${formatCompact(scriptTasks.value.success)} / 总计 ${formatCompact(scriptTasks.value.total)}` }] }
+      { type: 'gauge', radius: '90%', center: ['50%', '58%'], startAngle: 200, endAngle: -20, min: 0, max: 100, axisLine: { lineStyle: { width: 18, color: [[0.5, '#dc2626'], [0.7, '#d97706'], [0.9, '#84cc16'], [1, '#16a34a']] } }, progress: { show: false }, pointer: { show: true, icon: 'path://M1,0 L0.15,-0.3 L0,-0.5 L0,0.5 L0.15,0.3 Z', length: '68%', width: 6, itemStyle: { color: '#475569' } }, anchor: { show: true, size: 14, itemStyle: { color: '#475569', borderColor: '#fff', borderWidth: 3 } }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false }, detail: { valueAnimation: true, formatter: '{value}%', color: solidColor, fontSize: 38, fontWeight: 500, offsetCenter: [0, '16%'] }, title: { offsetCenter: [0, '44%'], color: '#64748b', fontSize: 13 }, data: [{ value: successRate, name: `成功 ${formatCompact(scriptTasks.value.success)} / 总计 ${formatCompact(scriptTasks.value.total)}` }] }
     ]
   }, true)
 }
@@ -405,24 +411,20 @@ function renderTaskChart() {
 function renderSystemChart() {
   if (!systemChartRef.value) return
   if (!systemChart) systemChart = echarts.init(systemChartRef.value)
-  const pluginRate = formatPercent(system.value.enabled_plugin_count, system.value.plugin_count)
-  const adapterRate = formatPercent(system.value.running_adapter_count, system.value.adapter_count)
-  const paymentRate = formatPercent(payments.value.paid_orders, payments.value.total_orders)
-  const scriptRate = formatPercent(scriptTasks.value.success, scriptTasks.value.total)
-  const backupRate = backups.value.enabled ? 100 : 0
+  // 没有样本的维度不按 0% 参与判断，明确标出「暂无样本」
   const radarItems = [
-    { name: '插件', value: pluginRate },
-    { name: '机器人', value: adapterRate },
-    { name: '支付', value: paymentRate },
-    { name: '脚本', value: scriptRate },
-    { name: '备份', value: backupRate }
+    rateItem('插件', system.value.enabled_plugin_count, system.value.plugin_count),
+    rateItem('机器人', system.value.running_adapter_count, system.value.adapter_count),
+    rateItem('支付', payments.value.paid_orders, payments.value.total_orders),
+    rateItem('脚本', scriptTasks.value.success, scriptTasks.value.total),
+    { name: '备份', rate: backups.value.enabled ? 100 : 0, text: backups.value.enabled ? '100%' : '0%' }
   ]
   systemChart.setOption({
     color: ['#6366f1', '#22c55e'],
-    tooltip: { trigger: 'item', formatter: () => radarItems.map(item => `${item.name}: ${item.value}%`).join('<br/>') },
+    tooltip: { trigger: 'item', formatter: () => radarItems.map(item => `${item.name}: ${item.text}`).join('<br/>') },
     legend: { bottom: 0 },
-    radar: { center: ['50%', '47%'], radius: '68%', splitNumber: 4, axisName: { color: '#475569', fontSize: 12, formatter: name => `${name}\n${radarItems.find(item => item.name === name)?.value || 0}%` }, splitLine: { lineStyle: { color: ['#e2e8f0'] } }, splitArea: { areaStyle: { color: ['rgba(99, 102, 241, 0.04)', 'rgba(20, 184, 166, 0.04)'] } }, axisLine: { lineStyle: { color: '#cbd5e1' } }, indicator: radarItems.map(item => ({ name: item.name, max: 100 })) },
-    series: [{ name: '系统健康度', type: 'radar', areaStyle: { opacity: 0.18 }, lineStyle: { width: 3 }, symbolSize: 7, label: { show: true, formatter: params => `${params.value}%`, color: '#6366f1', fontSize: 11 }, data: [{ name: '当前状态', value: radarItems.map(item => item.value) }] }]
+    radar: { center: ['50%', '47%'], radius: '68%', splitNumber: 4, axisName: { color: '#475569', fontSize: 12, formatter: name => `${name}\n${radarItems.find(item => item.name === name)?.text || '—'}` }, splitLine: { lineStyle: { color: ['#e2e8f0'] } }, splitArea: { areaStyle: { color: ['rgba(99, 102, 241, 0.04)', 'rgba(20, 184, 166, 0.04)'] } }, axisLine: { lineStyle: { color: '#cbd5e1' } }, indicator: radarItems.map(item => ({ name: item.name, max: 100 })) },
+    series: [{ name: '系统健康度', type: 'radar', areaStyle: { opacity: 0.18 }, lineStyle: { width: 3 }, symbolSize: 7, label: { show: true, formatter: params => radarItems[params.dimension ?? 0].text, color: '#6366f1', fontSize: 11 }, data: [{ name: '当前状态', value: radarItems.map(item => item.rate) }] }]
   }, true)
 }
 
@@ -432,10 +434,10 @@ function renderImageTypeChart() {
   imageTypeChart.resize()
   const data = normalizePieData((images.value.by_content_type || []).map(item => ({ name: normalizeContentType(item.name), value: Number(item.count || 0), sizeBytes: Number(item.size_bytes || 0) })))
   imageTypeChart.setOption({
-    color: ['#8b5cf6', '#06b6d4', '#ec4899', '#22c55e', '#f59e0b', '#64748b'],
+    color: ['#6366f1', '#0d9488', '#d97706', '#dc2626', '#64748b', '#8b5cf6'],
     tooltip: { trigger: 'item', formatter: params => `${params.name}<br/>${params.value} 张 (${params.percent}%)${params.data.sizeBytes ? `<br/>${formatSize(params.data.sizeBytes)}` : ''}` },
     legend: { bottom: 0, type: 'scroll' },
-    series: [{ name: '图床类型', type: 'pie', roseType: 'radius', radius: ['18%', '72%'], center: ['50%', '43%'], itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 2 }, label: { formatter: '{b}\n{c}' }, data }]
+    series: [{ name: '图床类型', type: 'pie', radius: ['48%', '70%'], center: ['50%', '43%'], itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 2 }, label: { formatter: '{b}\n{d}%' }, data }]
   }, true)
 }
 
@@ -657,6 +659,15 @@ function formatPercent(value, total) {
   return Math.min(100, Math.round((numerator / denominator) * 100))
 }
 
+function hasSample(total) {
+  return Number(total || 0) > 0
+}
+
+// 零分母不显示 0%，改为「暂无样本」，避免读成全部失败
+function rateItem(name, value, total) {
+  return { name, rate: formatPercent(value, total), text: hasSample(total) ? `${formatPercent(value, total)}%` : '暂无样本' }
+}
+
 function formatMoney(cents) {
   return `¥${(Number(cents || 0) / 100).toFixed(2)}`
 }
@@ -727,18 +738,18 @@ onUnmounted(() => {
 .title-row { display: flex; align-items: center; gap: 6px; }
 .title { font-size: 18px; font-weight: 600; }
 .mobile-info-button { display: none; padding: 0; font-size: 16px; }
-.subtitle { margin-top: 6px; color: #909399; font-size: 13px; line-height: 1.5; }
+.subtitle { margin-top: 6px; color: var(--text-tertiary); font-size: 13px; line-height: 1.5; }
 .business-overview { display: grid; grid-template-columns: 340px 1fr; gap: 16px; margin-bottom: 16px; }
-.overview-hero { min-height: 172px; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; color: #fff; border-radius: var(--radius-lg); background: linear-gradient(135deg, #1e1b4b 0%, var(--brand-600) 55%, var(--brand-400) 100%); box-shadow: var(--shadow-lg), 0 0 32px rgba(99, 102, 241, 0.12); box-sizing: border-box; }
-.hero-label { font-size: 13px; opacity: 0.82; }
-.hero-value { margin-top: 16px; font-size: 42px; font-weight: 800; font-family: var(--font-heading); line-height: 1; letter-spacing: -1px; }
-.hero-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; font-size: 12px; opacity: 0.9; }
+/* 收入卡与其他概况同层级，用浅色平面卡，不做渐变和光晕 */
+.overview-hero { min-height: 172px; padding: 20px 24px; display: flex; flex-direction: column; justify-content: center; color: var(--text-primary); border-radius: var(--radius-lg); background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-sm); box-sizing: border-box; }
+.hero-label { font-size: 13px; color: var(--text-secondary); }
+.hero-value { margin-top: 10px; font-size: 32px; font-weight: 500; font-family: var(--font-heading); font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -0.02em; }
+.hero-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--text-tertiary); }
 .overview-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.overview-item { min-height: 172px; padding: 18px; display: flex; flex-direction: column; justify-content: center; border-radius: var(--radius-lg); background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-sm); box-sizing: border-box; transition: box-shadow var(--transition-normal); }
-.overview-item:hover { box-shadow: var(--shadow-md); }
+.overview-item { min-height: 172px; padding: 18px; display: flex; flex-direction: column; justify-content: center; border-radius: var(--radius-lg); background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-sm); box-sizing: border-box; }
 .overview-item-title { color: var(--text-secondary); font-size: 13px; }
-.overview-item-value { margin-top: 10px; color: var(--text-primary); font-size: 28px; font-weight: 800; font-family: var(--font-heading); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.02em; }
-.overview-item-desc { margin-top: 8px; color: var(--text-tertiary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.overview-item-value { margin-top: 8px; color: var(--text-primary); font-size: 26px; font-weight: 500; font-family: var(--font-heading); font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.02em; }
+.overview-item-desc { margin-top: 6px; color: var(--text-tertiary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chart-row { margin-top: 16px; row-gap: 16px; }
 .chart-card { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
 .chart-card-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; }
@@ -779,19 +790,20 @@ onUnmounted(() => {
   .mobile-chart-tabs button {
     flex: 1;
     padding: 8px 0;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     background: var(--bg-surface);
     color: var(--text-secondary);
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
-    transition: all var(--transition-normal);
+    transition: color var(--transition-normal), background-color var(--transition-normal), border-color var(--transition-normal);
   }
   .mobile-chart-tabs button.active {
-    background: var(--brand-600);
-    border-color: var(--brand-600);
-    color: #fff;
+    background: var(--brand-50);
+    border-color: var(--brand-200);
+    color: var(--brand-700);
+    font-weight: 600;
   }
   .chart { height: 260px; }
   .message-trend-chart { height: 320px; }

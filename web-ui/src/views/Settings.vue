@@ -17,15 +17,17 @@
 
       <el-form class="settings-form" :model="form" label-width="120px" v-loading="loading">
         <section class="form-section">
-          <div class="section-title">Web UI 配置</div>
+          <div class="section-title">Web UI 配置<span class="section-meta">保存后生效；标注「立即生效」的项目点击后马上生效</span></div>
           <el-form-item label="用户名">
             <el-input v-model="form.admin_username" />
           </el-form-item>
           <el-form-item label="修改密码">
             <el-button type="primary" @click="showPasswordDialog">修改密码</el-button>
+            <span class="hint">立即生效</span>
           </el-form-item>
           <el-form-item label="登录会话">
             <el-button type="danger" plain @click="handleLogoutAll">退出所有设备</el-button>
+            <span class="hint">立即生效</span>
           </el-form-item>
           <el-form-item label="安全访问入口">
             <el-switch v-model="form.access_code_enabled" />
@@ -57,13 +59,13 @@
         </section>
 
         <section class="form-section">
-          <div class="section-title">插件配置</div>
+          <div class="section-title">插件配置<span class="section-meta">保存后生效；自动加载在重启后生效</span></div>
           <el-form-item label="插件目录">
             <el-input v-model="form.plugin_dir" />
           </el-form-item>
           <el-form-item label="自动加载">
             <el-switch v-model="form.auto_load_plugins" />
-            <span class="hint">启动时自动加载所有插件</span>
+            <span class="hint">启动时自动加载所有插件，重启后生效</span>
           </el-form-item>
           <el-form-item label="脚本并发上限">
             <el-input-number v-model="form.script_task_concurrent_limit" :min="1" :max="100" controls-position="right" />
@@ -79,7 +81,7 @@
         </section>
 
         <section class="form-section">
-          <div class="section-title">更新配置</div>
+          <div class="section-title">更新配置<span class="section-meta">保存后生效</span></div>
           <el-form-item label="GitHub 下载代理">
             <el-input v-model.trim="form.github_proxy_url" clearable placeholder="例如：https://gh-proxy.com/，留空表示直连" />
             <span class="hint">用于检查更新和下载升级文件的代理前缀</span>
@@ -88,7 +90,7 @@
 
         <section class="form-section">
           <div class="section-header">
-            <div class="section-title">系统信息</div>
+            <div class="section-title">系统信息<span class="section-meta">检查更新与升级为即时操作，不需要保存</span></div>
             <div class="section-actions">
               <el-button size="small" :loading="checkingUpdate" @click="loadUpdateInfo">检查更新</el-button>
               <el-tooltip :content="upgradeButtonTip" placement="top">
@@ -594,7 +596,7 @@ function normalizeAccessControl(value) {
 .title-row { display: flex; align-items: center; gap: 6px; }
 .title { font-size: 18px; font-weight: 600; }
 .mobile-info-button { display: none; padding: 0; font-size: 16px; }
-.subtitle { margin-top: 6px; color: #909399; font-size: 13px; line-height: 1.5; }
+.subtitle { margin-top: 6px; color: var(--text-tertiary); font-size: 13px; line-height: 1.5; }
 
 .settings-form {
   flex: 1;
@@ -607,16 +609,24 @@ function normalizeAccessControl(value) {
 .form-section {
   padding: 14px 16px 6px;
   margin-bottom: 14px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-default);
   border-radius: 10px;
-  background: #fff;
+  background: var(--bg-surface);
 }
 
 .section-title {
   margin-bottom: 14px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
+}
+
+/* 标明本组配置何时生效：保存后 / 立即 / 重启后 */
+.section-meta {
+  margin-left: 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .section-header {
@@ -636,9 +646,9 @@ function normalizeAccessControl(value) {
   display: inline-flex;
 }
 
-.hint { margin-left: 10px; color: #999; }
+.hint { margin-left: 10px; color: var(--text-tertiary); }
 .access-code-hint { margin-left: 0; width: 100%; line-height: 1.6; }
-.access-code-hint code { color: #409eff; background: #ecf5ff; border-radius: 4px; padding: 2px 5px; }
+.access-code-hint code { color: var(--brand-700); background: var(--brand-50); border-radius: 4px; padding: 2px 5px; }
 
 .info-grid {
   display: grid;

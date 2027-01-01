@@ -351,7 +351,7 @@
             controls-position="right"
           />
           <div class="form-tip">
-            0 表示不限制；超时时间从脚本进入运行中开始计算。
+            0 表示不限制；超时时间从脚本进入运行中开始计算，排队时间不计入，超时后会自动停止脚本并标记为失败。
           </div>
         </el-form-item>
         <el-form-item label="超时通知">
@@ -444,7 +444,7 @@ const page = ref(1);
 const pageSize = ref(20);
 const total = ref(0);
 const pageDescription =
-  "查看插件提交的 Node.js / Python 脚本任务；日志放在弹窗里滚动查看，后台不提供手动启动。超时时间从脚本进入运行中开始计算，排队时间不计入；超时后会自动停止脚本并标记为失败；开启通知后会尝试通知一个可触达的平台管理员。";
+  "查看插件提交的脚本任务；日志在弹窗中查看，后台不提供手动启动。超时与通知规则见「任务设置」。";
 const DEFAULT_RUNTIME_PROFILE_FILTER = "__default__";
 let refreshTimer = 0;
 
@@ -725,7 +725,7 @@ onBeforeUnmount(stopTimer);
 }
 .subtitle {
   margin-top: 6px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -744,7 +744,7 @@ onBeforeUnmount(stopTimer);
 .form-tip {
   width: 100%;
   margin-top: 6px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -801,7 +801,7 @@ onBeforeUnmount(stopTimer);
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
-  color: #606266;
+  color: var(--text-secondary);
 }
 .log-section {
   margin-top: 12px;
@@ -809,7 +809,7 @@ onBeforeUnmount(stopTimer);
 .log-title {
   margin-bottom: 6px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
 }
 pre {
   height: 58vh;
@@ -820,8 +820,8 @@ pre {
   word-break: break-word;
   background: #1f2937;
   color: #f9fafb;
-  border-radius: 6px;
-  font-family: Consolas, Monaco, monospace;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
 }
 .error-log {
   height: 160px;
@@ -843,6 +843,7 @@ pre {
   }
   .card-header {
     flex-direction: column;
+    gap: 10px;
   }
   .mobile-info-button {
     display: inline-flex;
@@ -852,15 +853,15 @@ pre {
   }
   .header-actions {
     width: 100%;
-    display: grid;
-    grid-template-columns: 1fr;
-    align-items: stretch;
+    align-items: center;
   }
   .header-actions :deep(.el-button) {
-    width: 100%;
+    flex: 1 1 auto;
+    width: auto;
+    margin-left: 0;
   }
   .header-actions :deep(.el-switch) {
-    justify-self: flex-start;
+    flex-shrink: 0;
   }
   .settings-form :deep(.el-form-item__label) {
     width: 100% !important;
@@ -894,9 +895,9 @@ pre {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     padding: 10px;
-    border: 1px solid #ebeef5;
-    border-radius: 10px;
-    background: #fafafa;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-base);
   }
   .mobile-filter-panel :deep(.el-input),
   .mobile-filter-panel :deep(.el-select),
@@ -919,9 +920,9 @@ pre {
     min-width: 0;
     box-sizing: border-box;
     padding: 12px 10px;
-    border: 1px solid #ebeef5;
-    border-radius: 10px;
-    background: #fff;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
   }
   .mobile-row-title {
     display: flex;
@@ -932,7 +933,7 @@ pre {
   }
   .mobile-row-desc {
     margin-top: 6px;
-    color: #606266;
+    color: var(--text-secondary);
     font-size: 12px;
     word-break: break-word;
     overflow-wrap: anywhere;
@@ -951,12 +952,12 @@ pre {
     min-width: 0;
   }
   .mobile-field-grid span {
-    color: #909399;
+    color: var(--text-tertiary);
     flex-shrink: 0;
   }
   .mobile-field-grid strong {
     min-width: 0;
-    color: #303133;
+    color: var(--text-primary);
     font-weight: 500;
     text-align: right;
     word-break: break-word;
@@ -968,7 +969,7 @@ pre {
     gap: 8px;
     margin-top: 12px;
     padding-top: 10px;
-    border-top: 1px solid #f0f2f5;
+    border-top: 1px solid var(--border-subtle);
   }
   .mobile-table-actions .el-button {
     width: 100%;

@@ -33,11 +33,11 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-            <el-button size="small" type="warning" :disabled="downloading || !selectedDate" @click="handleDeleteDate">
+            <el-button size="small" link type="danger" :disabled="downloading || !selectedDate" @click="handleDeleteDate">
               <el-icon><Delete /></el-icon>
               删除当前日期
             </el-button>
-            <el-button size="small" type="danger" :disabled="downloading" @click="handleClearAll">
+            <el-button size="small" link type="danger" :disabled="downloading" @click="handleClearAll">
               <el-icon><Delete /></el-icon>
               清空全部
             </el-button>

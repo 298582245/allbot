@@ -31,9 +31,10 @@
 
 :root {
   /* ===== Typography ===== */
-  --font-heading: 'Plus Jakarta Sans', 'Microsoft YaHei', '微软雅黑', system-ui, sans-serif;
-  --font-body: 'Inter', 'Microsoft YaHei', '微软雅黑', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-heading: 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', '微软雅黑', system-ui, sans-serif;
+  --font-body: 'Inter', 'PingFang SC', 'Microsoft YaHei', '微软雅黑', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, Monaco, monospace;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* ===== Brand Color — Indigo ===== */
   --brand-50:  #eef2ff;
@@ -89,8 +90,6 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.04);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.08), 0 4px 8px rgba(0, 0, 0, 0.04);
-  --shadow-brand: 0 4px 20px rgba(99, 102, 241, 0.15);
-  --shadow-brand-lg: 0 8px 32px rgba(99, 102, 241, 0.2);
 
   /* ===== Radius ===== */
   --radius-sm: 6px;
@@ -99,11 +98,11 @@
   --radius-xl: 20px;
   --radius-full: 9999px;
 
-  /* ===== Transitions ===== */
-  --transition-fast: 0.15s ease;
-  --transition-normal: 0.25s ease;
-  --transition-slow: 0.4s ease;
-  --transition-page: 0.3s ease;
+  /* ===== Transitions（统一一条缓动曲线） ===== */
+  --transition-fast: 0.15s var(--ease-out);
+  --transition-normal: 0.2s var(--ease-out);
+  --transition-slow: 0.3s var(--ease-out);
+  --transition-page: 0.2s var(--ease-out);
 
   /* ===== Spacing Scale ===== */
   --space-xs: 4px;
@@ -123,14 +122,15 @@
   --chart-color-7: #06b6d4;
   --chart-color-8: #ec4899;
 
-  /* ===== Element Plus Theme Overrides ===== */
-  --el-color-primary: var(--brand-500);
-  --el-color-primary-light-3: var(--brand-400);
-  --el-color-primary-light-5: var(--brand-300);
-  --el-color-primary-light-7: var(--brand-200);
-  --el-color-primary-light-8: var(--brand-100);
+  /* ===== Element Plus Theme Overrides =====
+     主色用 brand-600：白字对比度约 6.3:1（brand-500 只有 4.47:1）。 */
+  --el-color-primary: var(--brand-600);
+  --el-color-primary-light-3: var(--brand-500);
+  --el-color-primary-light-5: var(--brand-400);
+  --el-color-primary-light-7: var(--brand-300);
+  --el-color-primary-light-8: var(--brand-200);
   --el-color-primary-light-9: var(--brand-50);
-  --el-color-primary-dark-2: var(--brand-600);
+  --el-color-primary-dark-2: var(--brand-700);
 
   --el-color-success: var(--color-success);
   --el-color-warning: var(--color-warning);

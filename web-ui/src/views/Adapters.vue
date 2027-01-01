@@ -24,26 +24,28 @@
 
       <div v-loading="loading" class="adapters-content">
       <div class="adapter-grid">
-        <el-card v-for="adapter in paginatedAdapters" :key="adapter.id" class="adapter-card" :class="{ pinned: adapter.pinned }" shadow="hover">
+        <el-card v-for="adapter in paginatedAdapters" :key="adapter.id" class="adapter-card" :class="{ pinned: adapter.pinned }" shadow="never">
         <template #header>
           <div class="card-header">
-            <el-button
-              class="adapter-pin-button"
-              :class="{ pinned: adapter.pinned }"
-              :type="adapter.pinned ? 'warning' : 'info'"
-              size="small"
-              text
-              @click="handlePinned(adapter)"
-            >
-              {{ adapter.pinned ? '取消置顶' : '置顶' }}
-            </el-button>
             <div class="card-title-wrap">
               <div class="card-title">{{ adapter.remark || getPlatformName(adapter.platform) + ' #' + adapter.id }}</div>
               <div class="card-subtitle">{{ getPlatformName(adapter.platform) }} · ID {{ adapter.id }}</div>
             </div>
-            <el-tag :type="adapter.running ? 'success' : 'danger'" size="small">
-              {{ adapter.running ? '运行中' : '已停止' }}
-            </el-tag>
+            <span class="adapter-status">
+              <span class="status-dot" :class="`is-${adapterStatus(adapter).type}`"></span>
+              {{ adapterStatus(adapter).text }}
+            </span>
+            <el-button
+              class="adapter-pin-button"
+              :class="{ pinned: adapter.pinned }"
+              size="small"
+              :type="adapter.pinned ? 'primary' : 'default'"
+              plain
+              @click="handlePinned(adapter)"
+            >
+              <el-icon><Top /></el-icon>
+              {{ adapter.pinned ? '已置顶' : '置顶' }}
+            </el-button>
           </div>
         </template>
 
@@ -53,14 +55,18 @@
         </div>
 
         <div class="card-actions">
-          <el-switch
-            :model-value="adapter.running"
-            :loading="adapter.switching"
-            @change="value => handleToggleEnabled(adapter, value)"
-          />
+          <div class="enable-toggle">
+            <el-switch
+              :model-value="adapter.enabled"
+              :loading="adapter.switching"
+              :aria-label="`启用 ${adapter.remark || adapter.platform + ' #' + adapter.id}`"
+              @change="value => handleToggleEnabled(adapter, value)"
+            />
+            <span class="switch-text">启用</span>
+          </div>
           <div class="buttons">
             <el-button size="small" type="primary" @click="handleEdit(adapter)">编辑</el-button>
-            <el-button size="small" type="danger" @click="handleDelete(adapter)">删除</el-button>
+            <el-button size="small" type="danger" plain @click="handleDelete(adapter)">删除</el-button>
           </div>
         </div>
         </el-card>
@@ -141,7 +147,7 @@
 defineOptions({ name: 'Adapters' })
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { InfoFilled, Plus } from '@element-plus/icons-vue'
+import { InfoFilled, Plus, Top } from '@element-plus/icons-vue'
 import { deleteAdapter, getAdapterPlatforms, getAdapters, saveAdapter, setAdapterPinned } from '@/api'
 import StdPagination from '@/components/StdPagination.vue'
 
@@ -442,9 +448,16 @@ async function handlePinned(row) {
   await loadAdapters()
 }
 
+// 开关表示「是否启用」，状态点表示「是否在运行」，两者分开显示
+const adapterStatus = (adapter) => {
+  if (adapter.running) return { type: 'success', text: '运行中' }
+  if (adapter.enabled) return { type: 'warning', text: '已启用，未运行' }
+  return { type: '', text: '已停用' }
+}
+
 async function handleToggleEnabled(row, enabled) {
-  const previousRunning = row.running
-  row.running = enabled
+  const previousEnabled = row.enabled
+  row.enabled = enabled
   row.switching = true
   try {
     await saveAdapter({
@@ -455,10 +468,10 @@ async function handleToggleEnabled(row, enabled) {
       enabled,
       config: getConfig(row)
     })
-    ElMessage.success(enabled ? '启动成功' : '已停止')
+    ElMessage.success(enabled ? '已启用' : '已停用')
     await loadAdapters()
   } catch (error) {
-    row.running = previousRunning
+    row.enabled = previousEnabled
   } finally {
     row.switching = false
   }
@@ -578,9 +591,6 @@ onMounted(async () => {
 
 .adapter-pin-button {
   flex-shrink: 0;
-  min-width: 4em;
-  justify-content: flex-start;
-  padding: 0;
 }
 
 .card-header {
@@ -606,8 +616,22 @@ onMounted(async () => {
 
 .card-subtitle {
   margin-top: 4px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
+}
+
+.adapter-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.enable-toggle {
+  display: inline-flex;
+  align-items: center;
 }
 
 .card-body {

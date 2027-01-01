@@ -18,7 +18,7 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-            <el-button size="small" type="danger" :icon="Delete" :disabled="downloading || clearing" @click="clearAll">清空全部</el-button>
+            <el-button size="small" link type="danger" :icon="Delete" :disabled="downloading || clearing" @click="clearAll">清空全部</el-button>
           </div>
         </div>
       </template>
