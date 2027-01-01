@@ -113,25 +113,34 @@
           </div>
 
           <div class="plugin-card-footer">
-            <el-button type="primary" size="small" @click="handleConfig(plugin)">
+            <el-button
+              v-if="plugin.enabled"
+              type="warning"
+              size="small"
+              @click="handleDisable(plugin)"
+            >
+              禁用
+            </el-button>
+            <el-button
+              v-else
+              type="success"
+              size="small"
+              @click="handleEnable(plugin)"
+            >
+              启用
+            </el-button>
+            <el-button type="primary" size="small" @click="handleReload(plugin)">
+              重载
+            </el-button>
+            <el-button type="info" size="small" @click="handleConfig(plugin)">
               配置
             </el-button>
             <el-button size="small" @click="handleEditCode(plugin)">
               代码
             </el-button>
-            <el-dropdown trigger="click" @command="command => handlePluginCommand(command, plugin)">
-              <el-button size="small">
-                更多
-                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="reload">重载</el-dropdown-item>
-                  <el-dropdown-item :command="plugin.enabled ? 'disable' : 'enable'">{{ plugin.enabled ? '禁用' : '启用' }}</el-dropdown-item>
-                  <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <el-button type="danger" size="small" @click="handleDelete(plugin)">
+              删除
+            </el-button>
           </div>
         </div>
       </div>
@@ -794,7 +803,7 @@ defineOptions({ name: 'Plugins' })
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { InfoFilled, Plus, ArrowDown, Top } from '@element-plus/icons-vue'
+import { InfoFilled, Plus, Top } from '@element-plus/icons-vue'
 import { getAdapterPlatforms, getAdapters, getPlugins, controlPlugin, setPluginPinned, deletePlugin, getPluginRecycleBin, deletePluginBackup, getPluginTemplates, previewCreatePlugin, validateCreatePlugin, createPlugin, importPlugin, getRuntimeProfiles, getScriptEnvs } from '@/api'
 import request from '@/utils/request'
 import StdPagination from '@/components/StdPagination.vue'
@@ -1340,13 +1349,6 @@ const openCreateDialog = async () => {
 const openImportDialog = async () => {
   await openCreateDialog()
   createMode.value = 'import'
-}
-
-const handlePluginCommand = (command, plugin) => {
-  if (command === 'reload') return handleReload(plugin)
-  if (command === 'enable') return handleEnable(plugin)
-  if (command === 'disable') return handleDisable(plugin)
-  if (command === 'delete') return handleDelete(plugin)
 }
 
 const addCreateConfigField = () => {

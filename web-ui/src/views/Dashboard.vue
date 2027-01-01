@@ -258,7 +258,7 @@ const renderMessageChart = () => {
   messageChart.setOption({
     title: { text: title, left: 0, top: 0, textStyle: { fontSize: 15, fontWeight: 600 } },
     color: ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#64748b', '#8b5cf6', '#06b6d4', '#ec4899'],
-    tooltip: { trigger: 'axis' },
+    tooltip: { trigger: 'axis', confine: true },
     legend: {
       top: 28,
       type: 'scroll',
@@ -297,16 +297,19 @@ function renderUsagePie(chartRef, chartInstance, setChart, name, allBotPercent, 
   const allBotUsed = clampPercent(allBotPercent)
   const systemUsed = clampPercent(systemPercent)
   const realOtherSystemUsed = Math.max(0, systemUsed - allBotUsed)
-  const unused = Math.max(0, 100 - systemUsed)
+  const visualAllBotUsed = visualResourcePercent(allBotUsed)
+  const visualOtherSystemUsed = Math.min(visualResourcePercent(realOtherSystemUsed), 100 - visualAllBotUsed)
+  const unused = Math.max(0, 100 - visualAllBotUsed - visualOtherSystemUsed)
   const realValues = {
     'allBot 占用': allBotUsed,
     '系统其他占用': realOtherSystemUsed,
-    '未使用': unused
+    '未使用': Math.max(0, 100 - systemUsed)
   }
   chart.setOption({
     color: [allBotColor, systemColor, '#e5e7eb'],
     tooltip: {
       trigger: 'item',
+      confine: true,
       formatter: item => `${item.name}: ${formatPercent(realValues[item.name] ?? item.value)}`
     },
     series: [{
@@ -317,14 +320,19 @@ function renderUsagePie(chartRef, chartInstance, setChart, name, allBotPercent, 
       avoidLabelOverlap: false,
       label: { show: false },
       labelLine: { show: false },
-      // 按真实占比绘制，低占用不再放大到 10%
       data: [
-        { name: 'allBot 占用', value: allBotUsed },
-        { name: '系统其他占用', value: realOtherSystemUsed },
+        { name: 'allBot 占用', value: visualAllBotUsed },
+        { name: '系统其他占用', value: visualOtherSystemUsed },
         { name: '未使用', value: unused }
       ]
     }]
   }, true)
+}
+
+function visualResourcePercent(value) {
+  const percent = clampPercent(value)
+  if (percent < 10) return 10
+  return percent
 }
 
 function setResourceStatus(status) {
