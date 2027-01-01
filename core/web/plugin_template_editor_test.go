@@ -173,7 +173,7 @@ func TestTemplateEditorExplicitlyConvertsLegacyAccountPlugin(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(pluginRoot, "plugin.json"), data, 0644); err != nil {
 			t.Fatal(err)
 		}
-		if err := server.pluginTemplateMetadataDatabase().DeletePluginTemplateMetadata("ql_demo"); err != nil {
+		if err := server.deleteTemplateMetadata("ql_demo"); err != nil {
 			t.Fatal(err)
 		}
 
