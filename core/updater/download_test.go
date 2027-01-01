@@ -49,10 +49,10 @@ func TestDownloaderReportsProgressPercentages(t *testing.T) {
 }
 
 func TestFormatDownloadProgress(t *testing.T) {
-	if got := formatDownloadProgress(1234, 10000); got != "正在下载升级包(12.34%/100%)" {
+	if got := formatDownloadProgress(1234, 10000); got != "正在下载升级包(12.34%/100.00%)" {
 		t.Fatalf("formatDownloadProgress = %q", got)
 	}
-	if got := formatDownloadProgress(12, 10); got != "正在下载升级包(100.00%/100%)" {
+	if got := formatDownloadProgress(12, 10); got != "正在下载升级包(100.00%/100.00%)" {
 		t.Fatalf("formatDownloadProgress over total = %q", got)
 	}
 }
