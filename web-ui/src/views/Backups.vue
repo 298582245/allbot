@@ -207,10 +207,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createBackup, deleteBackup, getBackups, importBackup, restoreBackup, saveBackupSettings } from '@/api'
-import { useAuthStore } from '@/stores/auth'
 import { isDemoMode } from '@/demo/mockApi'
 
-const authStore = useAuthStore()
 const loading = ref(false)
 const settingsVisible = ref(false)
 const settings = ref(null)
@@ -345,27 +343,18 @@ const handleDeleteBackup = async (row) => {
   await loadOverview()
 }
 
-const downloadBackup = async (row) => {
+const downloadBackup = (row) => {
   if (isDemoMode) {
     ElMessage.info('演示环境不提供真实备份文件下载')
     return
   }
-  const response = await fetch(`/api/backups/${encodeURIComponent(row.name)}/download`, {
-    headers: { Authorization: `Bearer ${authStore.token}` }
-  })
-  if (!response.ok) {
-    ElMessage.error('下载失败')
-    return
-  }
-  const blob = await response.blob()
-  const url = URL.createObjectURL(blob)
+  // 同源下载会携带管理员会话 Cookie，由浏览器显示下载进度。
   const link = document.createElement('a')
-  link.href = url
+  link.href = `/api/backups/${encodeURIComponent(row.name)}/download`
   link.download = row.name
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  URL.revokeObjectURL(url)
 }
 
 function createDefaultRestoreForm() {

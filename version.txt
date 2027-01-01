@@ -1,4 +1,4 @@
-----PS：此句话不用添加：记得更新core/version/version.go里面的版本 号
+----PS：此句话不用添加：记得更新core/version/version.go里面的版本 、号
 
 AllBot v1.0.7
 1. 新增群聊@开关
@@ -10,7 +10,7 @@ AllBot v1.0.7
 7. 修复qinglongSDK部分问题
 8. 易支付新增变量{{userId}}、{{order}}、{{msg}}，分别代表用户的UnionID、allbot的支付订单号、插件内置的标题
 9. 修复web适配器部分问题，修复登录部分bug
-10 .修复qq官方适配器图片没有尺寸手机端不显示问题（自动获取）
+10. 修复qq官方适配器图片没有尺寸手机端不显示问题（自动获取）
 
 AllBot v1.0.6
 1. 新增插件控制支持仅管理员

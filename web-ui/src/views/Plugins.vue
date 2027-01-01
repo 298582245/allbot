@@ -349,7 +349,7 @@
                 <el-checkbox
                   v-for="option in pluginPlatformOptions"
                   :key="option.value"
-                  :label="option.value"
+                  :value="option.value"
                 >
                   {{ option.label }}
                 </el-checkbox>
@@ -501,7 +501,7 @@
                     <el-checkbox
                       v-for="option in pluginPlatformOptions"
                       :key="option.value"
-                      :label="option.value"
+                      :value="option.value"
                     >
                       {{ option.label }}
                     </el-checkbox>

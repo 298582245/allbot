@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/allbot/allbot/core/backup"
@@ -45,6 +46,47 @@ func TestHandleBackupImportAndRestore(t *testing.T) {
 	decodeUnifiedResponseData(t, restoreRecorder, &restoreResult)
 	if !restoreResult.RestartRequired || restoreResult.Snapshot.Name == "" {
 		t.Fatalf("恢复响应不正确: %+v", restoreResult)
+	}
+}
+
+func TestBackupDownloadRequiresAdminSessionAndDisablesCaching(t *testing.T) {
+	server, database, service := newBackupWebTestServer(t)
+	defer database.Close()
+	file, err := service.Create(context.Background(), "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/backups/", server.handleBackupDetail)
+	handler := server.authMiddleware(mux)
+	path := "/api/backups/" + file.Name + "/download"
+
+	unauthorized := httptest.NewRecorder()
+	handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, path, nil))
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized download status = %d, want %d", unauthorized.Code, http.StatusUnauthorized)
+	}
+
+	token, _, err := server.createAdminSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	authorized := httptest.NewRecorder()
+	handler.ServeHTTP(authorized, request)
+	if authorized.Code != http.StatusOK {
+		t.Fatalf("authorized download status = %d, want %d: %s", authorized.Code, http.StatusOK, authorized.Body.String())
+	}
+	if got := authorized.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("download Cache-Control = %q, want no-store", got)
+	}
+	if got := authorized.Header().Get("Content-Disposition"); got != `attachment; filename="`+file.Name+`"` {
+		t.Fatalf("download Content-Disposition = %q", got)
+	}
+	if got := authorized.Header().Get("Content-Length"); got != strconv.FormatInt(file.Size, 10) {
+		t.Fatalf("download Content-Length = %q, want %d", got, file.Size)
 	}
 }
 
