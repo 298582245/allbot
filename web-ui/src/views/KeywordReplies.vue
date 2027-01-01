@@ -38,6 +38,9 @@
               </el-tooltip>
             </template>
           </el-table-column>
+          <el-table-column label="回复摘要" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }"><span class="reply-summary" :class="{ 'is-media': row.reply_type !== 'text' }">{{ replySummary(row) }}</span></template>
+          </el-table-column>
           <el-table-column label="匹配" width="100">
             <template #default="{ row }">{{ row.match_type === 'exact' ? '精确' : '正则' }}</template>
           </el-table-column>
@@ -47,18 +50,19 @@
           <el-table-column label="权限" width="120">
             <template #default="{ row }">{{ row.admin_only ? '仅管理员' : '所有人' }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="210">
+          <el-table-column label="状态" width="150">
             <template #default="{ row }">
-              <div class="tags">
-                <el-tag v-if="row.builtin" type="warning" size="small">内置</el-tag>
-                <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? '启用' : '禁用' }}</el-tag>
+              <div class="status-cell">
+                <span class="status-dot" :class="{ 'is-success': row.enabled }"></span>
+                <span>{{ row.enabled ? '启用' : '停用' }}</span>
+                <el-tag v-if="row.builtin" type="info" effect="plain" size="small">内置</el-tag>
               </div>
             </template>
           </el-table-column>
           <el-table-column label="操作" width="160" fixed="right">
             <template #default="{ row }">
               <el-button size="small" @click="openDialog(row)">编辑</el-button>
-              <el-button size="small" type="danger" :disabled="row.builtin" @click="deleteItem(row)">删除</el-button>
+              <el-button size="small" plain type="danger" :disabled="row.builtin" @click="deleteItem(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -66,10 +70,11 @@
 
       <div class="mobile-keyword-table">
         <el-table :data="pagedItems" border stripe height="100%">
-          <el-table-column label="回复内容" min-width="280">
+          <el-table-column label="关键字" min-width="280">
             <template #default="{ row }">
               <div class="mobile-table-row-title">{{ row.keyword }}</div>
               <div class="mobile-table-row-desc">{{ row.description || typeName(row.reply_type) }}</div>
+              <div class="mobile-reply-summary" :class="{ 'is-media': row.reply_type !== 'text' }">{{ replySummary(row) }}</div>
               <div class="mobile-table-fields">
                 <div><span>ID</span><strong class="id-with-pin"><span class="pin-id">{{ row.id }}</span><svg v-if="row.pinned" class="pin-icon" viewBox="0 0 24 24" width="14" height="14"><path d="M16 9V4l1-1V2H7v1l1 1v5l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z" fill="currentColor"/></svg></strong></div>
                 <div><span>匹配</span><strong>{{ row.match_type === 'exact' ? '精确' : '正则' }}</strong></div>
@@ -77,15 +82,16 @@
                 <div><span>权限</span><strong>{{ row.admin_only ? '仅管理员' : '所有人' }}</strong></div>
                 <div class="mobile-table-status">
                   <span>状态</span>
-                  <div class="tags">
-                    <el-tag v-if="row.builtin" type="warning" size="small">内置</el-tag>
-                    <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? '启用' : '禁用' }}</el-tag>
+                  <div class="status-cell">
+                    <span class="status-dot" :class="{ 'is-success': row.enabled }"></span>
+                    <span>{{ row.enabled ? '启用' : '停用' }}</span>
+                    <el-tag v-if="row.builtin" type="info" effect="plain" size="small">内置</el-tag>
                   </div>
                 </div>
               </div>
               <div class="mobile-table-actions">
                 <el-button size="small" @click="openDialog(row)">编辑</el-button>
-                <el-button size="small" type="danger" :disabled="row.builtin" @click="deleteItem(row)">删除</el-button>
+                <el-button size="small" plain type="danger" :disabled="row.builtin" @click="deleteItem(row)">删除</el-button>
               </div>
             </template>
           </el-table-column>
@@ -239,6 +245,13 @@ function remarkText(item) {
   return item.description || typeName(item.reply_type)
 }
 
+function replySummary(item) {
+  const content = String(item.content || '').replace(/\s+/g, ' ').trim()
+  if (item.reply_type !== 'text') return content ? `${typeName(item.reply_type)}：${content}` : typeName(item.reply_type)
+  if (!content) return '（无内容）'
+  return content.length > 60 ? `${content.slice(0, 60)}…` : content
+}
+
 function getKeywordReplySearchText(item) {
   return [
     item.id,
@@ -267,7 +280,7 @@ onMounted(loadItems)
 .title-row { display: flex; align-items: center; gap: 6px; }
 .title { font-size: 18px; font-weight: 600; }
 .mobile-info-button { display: none; padding: 0; font-size: 16px; }
-.subtitle { margin-top: 6px; color: #909399; font-size: 13px; line-height: 1.5; }
+.subtitle { margin-top: 6px; color: var(--text-tertiary); font-size: 13px; line-height: 1.5; }
 .header-actions { display: flex; align-items: center; gap: 10px; }
 .header-search { width: 280px; }
 .table-area { flex: 1; min-height: 0; overflow: hidden; }
@@ -275,29 +288,31 @@ onMounted(loadItems)
 .keyword { font-weight: 600; }
 .id-with-pin { display: inline-flex; align-items: center; gap: 2px; }
 .pin-id { min-width: 2em; text-align: right; }
-.pin-icon { color: #6366f1; flex-shrink: 0; }
+.pin-icon { color: var(--brand-500); flex-shrink: 0; }
 .description {
   margin-top: 4px;
   overflow: hidden;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.reply-summary { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.reply-summary.is-media { color: var(--text-tertiary); }
+.status-cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 
-.tags { display: flex; gap: 6px; flex-wrap: wrap; }
-.hint { margin-left: 12px; color: #909399; font-size: 12px; }
+.hint { margin-left: 12px; color: var(--text-tertiary); font-size: 12px; }
 
 @media (max-width: 768px) {
   .page-shell { height: calc(100dvh - 52px - 76px - 24px); overflow: hidden; }
   .page-card { height: 100%; }
-  .page-header { align-items: flex-start; flex-direction: column; }
+  .page-header { align-items: flex-start; flex-direction: column; gap: 10px; }
   .mobile-info-button { display: inline-flex; }
   .subtitle { display: none; }
   .title { font-size: 16px; }
-  .header-actions { width: 100%; align-items: stretch; flex-direction: column; }
-  .header-search,
-  .header-actions .el-button { width: 100%; margin-left: 0; }
+  .header-actions { width: 100%; align-items: center; gap: 8px; }
+  .header-search { flex: 1 1 auto; width: auto; }
+  .header-actions .el-button { flex-shrink: 0; margin-left: 0; }
   .desktop-keyword-table { display: none; }
   .mobile-keyword-table {
     flex: 1;
@@ -309,11 +324,13 @@ onMounted(loadItems)
   .mobile-keyword-table :deep(.el-table__inner-wrapper::before) { display: none; }
   .mobile-keyword-table :deep(.el-table__cell) { padding: 10px 8px; }
   .mobile-table-row-title { font-weight: 600; word-break: break-all; }
-  .mobile-table-row-desc { margin-top: 4px; color: #909399; font-size: 12px; word-break: break-all; }
+  .mobile-table-row-desc { margin-top: 4px; color: var(--text-tertiary); font-size: 12px; word-break: break-all; }
+  .mobile-reply-summary { margin-top: 6px; color: var(--text-secondary); font-size: 13px; word-break: break-all; }
+  .mobile-reply-summary.is-media { color: var(--text-tertiary); }
   .mobile-table-fields { margin-top: 8px; display: grid; gap: 6px; font-size: 12px; }
   .mobile-table-fields > div { display: flex; justify-content: space-between; gap: 10px; }
-  .mobile-table-fields span { color: #909399; flex-shrink: 0; }
-  .mobile-table-fields strong { color: #303133; font-weight: 500; text-align: right; }
+  .mobile-table-fields span { color: var(--text-tertiary); flex-shrink: 0; }
+  .mobile-table-fields strong { color: var(--text-primary); font-weight: 500; text-align: right; }
   .mobile-table-status { align-items: center; }
   .mobile-table-actions {
     display: grid;
@@ -321,7 +338,7 @@ onMounted(loadItems)
     gap: 8px;
     margin-top: 10px;
     padding-top: 10px;
-    border-top: 1px solid #f0f2f5;
+    border-top: 1px solid var(--border-subtle);
   }
   .mobile-table-actions .el-button { width: 100%; margin-left: 0; }
   .keyword-replies :deep(.el-dialog) { width: 94vw !important; }

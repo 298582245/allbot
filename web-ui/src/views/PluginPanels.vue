@@ -5,7 +5,7 @@
         <div class="page-header">
           <div>
             <div class="page-title">插件面板</div>
-            <div class="page-subtitle">集中进入已启用的插件 WebUI，避免侧栏展示过长</div>
+            <div class="page-subtitle">提供 WebUI 的插件在启用后会出现在这里</div>
           </div>
           <el-button :loading="panelsStore.loading" @click="panelsStore.loadPanels(true)">刷新</el-button>
         </div>
@@ -20,7 +20,9 @@
         />
       </div>
 
-      <el-empty v-if="!panelsStore.panels.length" description="暂无已启用的插件面板" />
+      <el-empty v-if="!panelsStore.panels.length" description="暂无已启用的插件面板。插件提供 WebUI 时，可在「插件管理 → 配置 → Web配置」中开启">
+        <router-link to="/plugins"><el-button type="primary">去插件管理</el-button></router-link>
+      </el-empty>
       <el-empty v-else-if="!filteredPanels.length" description="没有匹配的插件面板" />
       <div v-else class="panel-grid">
         <router-link
@@ -105,26 +107,25 @@ panelsStore.loadPanels()
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  transition: all var(--transition-normal);
+  transition: border-color var(--transition-normal), background-color var(--transition-normal);
 }
 
 .panel-card:hover {
-  border-color: var(--border-brand);
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
+  border-color: var(--brand-200);
+  background: var(--brand-50);
 }
 
 .panel-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-weight: 700;
-  color: #fff;
-  background: var(--brand-500);
+  font-weight: 600;
+  color: var(--brand-700);
+  background: var(--brand-50);
 }
 
 .panel-info {
@@ -133,7 +134,7 @@ panelsStore.loadPanels()
 }
 
 .panel-title {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -143,7 +144,7 @@ panelsStore.loadPanels()
 .panel-id {
   margin-top: 4px;
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

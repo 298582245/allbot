@@ -28,7 +28,7 @@
             <template #default="{ row }">
               <el-tag v-if="row.permissions?.includes('*')" size="small" type="danger" effect="plain" class="module-tag">全部模块</el-tag>
               <template v-else-if="authorizedModules(row).length">
-                <div class="module-grid" :style="{ '--module-columns': moduleColumnCount }">
+                <div class="module-grid">
                   <el-tag v-for="moduleName in authorizedModules(row)" :key="moduleName" size="small" effect="plain" class="module-tag">{{ moduleName }}</el-tag>
                 </div>
               </template>
@@ -44,8 +44,9 @@
           <el-table-column prop="lastUsedAt" label="最近使用" min-width="175">
             <template #default="{ row }">{{ formatTime(row.lastUsedAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" fixed="right" width="230">
+          <el-table-column label="操作" fixed="right" width="260">
             <template #default="{ row }">
+              <el-button link type="primary" @click="$router.push({ name: 'DeveloperAppLogs', query: { app_id: row.id } })">日志</el-button>
               <el-button link type="primary" @click="openEdit(row)">权限</el-button>
               <el-button link type="warning" @click="resetSecret(row)">重置 Secret</el-button>
               <el-button link type="danger" @click="removeApp(row)">删除</el-button>
@@ -53,6 +54,28 @@
           </el-table-column>
           <template #empty><el-empty :description="keyword ? '没有匹配的应用' : '暂无开发者应用'" /></template>
         </el-table>
+        <!-- 手机：卡片列表替代宽表格 -->
+        <div v-loading="loading" class="mobile-list">
+          <div v-for="row in apps" :key="row.id" class="mobile-item">
+            <div class="mobile-item-head">
+              <span class="mobile-item-title">{{ row.name }}</span>
+              <span class="mobile-item-status">
+                <span class="status-dot is-success"></span>
+                {{ row.status === 'active' ? '启用' : row.status }}
+              </span>
+            </div>
+            <code class="app-key">{{ row.appKey || row.clientId || row.client_id }}</code>
+            <div class="mobile-item-meta">授权：{{ moduleSummary(row) }}</div>
+            <div class="mobile-item-meta">创建 {{ row.createdAt ? formatTime(row.createdAt) : '-' }} · 最近使用 {{ formatTime(row.lastUsedAt) }}</div>
+            <div class="mobile-item-actions">
+              <el-button size="small" @click="$router.push({ name: 'DeveloperAppLogs', query: { app_id: row.id } })">日志</el-button>
+              <el-button size="small" type="primary" plain @click="openEdit(row)">权限</el-button>
+              <el-button size="small" type="warning" plain @click="resetSecret(row)">重置 Secret</el-button>
+              <el-button size="small" type="danger" plain @click="removeApp(row)">删除</el-button>
+            </div>
+          </div>
+          <div v-if="!loading && !apps.length" class="empty-state"><el-empty :description="keyword ? '没有匹配的应用' : '暂无开发者应用'" /></div>
+        </div>
       </div>
 
       <StdPagination
@@ -71,6 +94,7 @@
           <el-input v-model="form.name" maxlength="100" show-word-limit placeholder="输入应用名称" />
         </el-form-item>
         <el-form-item label="接口模块授权">
+          <div class="form-tip">勾选应用可以调用的接口，保存后生效。</div>
           <el-checkbox v-model="allAccess" @change="toggleAll">全部模块（高风险）</el-checkbox>
           <div v-if="!allAccess" class="capability-groups">
             <div v-for="(items, module) in groupedCapabilities" :key="module" class="capability-group">
@@ -78,7 +102,7 @@
                 <div class="group-title">{{ module }}</div>
                 <el-checkbox-group v-model="form.permissions">
                   <el-checkbox v-for="item in items" :key="item.code" :value="item.code">
-                    <span>选择</span>
+                    <span>{{ item.action || item.code }}</span>
                     <el-tag v-if="item.risk === 'high'" size="small" type="warning">含敏感操作</el-tag>
                   </el-checkbox>
                 </el-checkbox-group>
@@ -150,10 +174,11 @@ const authorizedModules = (app) => {
     .map((capability) => capability.module))]
 }
 
-const moduleColumnCount = computed(() => {
-  const max = apps.value.reduce((count, app) => Math.max(count, authorizedModules(app).length), 0)
-  return Math.min(10, Math.max(1, max))
-})
+const moduleSummary = (app) => {
+  if (app.permissions?.includes('*')) return '全部模块'
+  const modules = authorizedModules(app)
+  return modules.length ? modules.join(' / ') : '未授权'
+}
 
 const formatTime = (value) => value ? new Date(value).toLocaleString() : '从未使用'
 
@@ -323,7 +348,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 .header-actions { display: flex; align-items: center; gap: 10px; }
 .header-search { width: 280px; }
 .app-key { display: inline-block; max-width: 100%; white-space: nowrap; }
-.module-grid { display: grid; grid-template-columns: repeat(var(--module-columns), max-content); gap: 4px; justify-content: start; }
+.module-grid { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; }
 .module-tag { height: 24px; margin: 0; padding: 2px 8px; line-height: 18px; }
 .table-area { flex: 1; min-height: 0; overflow: hidden; }
 .capability-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; margin-top: 12px; border-top: 1px solid var(--el-border-color-lighter); }
@@ -331,10 +356,12 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 .group-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .group-title { color: var(--el-text-color-primary); font-size: 13px; font-weight: 600; }
 .group-header :deep(.el-checkbox-group) { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.form-tip { width: 100%; margin-bottom: 8px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.5; }
 .capability-group :deep(.el-checkbox) { max-width: 100%; margin-right: 0; align-items: flex-start; }
 .capability-group :deep(.el-checkbox__label) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .capability-group :deep(.el-tag) { margin-left: 5px; }
-:global(.developer-app-dialog.el-dialog) { height: min(680px, 84vh); display: flex; flex-direction: column; }
+/* 弹窗按内容自适应高度，权限项少时不再占满屏幕 */
+:global(.developer-app-dialog.el-dialog) { max-height: min(680px, 84vh); display: flex; flex-direction: column; }
 :global(.developer-app-dialog .el-dialog__header),
 :global(.developer-app-dialog .el-dialog__footer) { flex: 0 0 auto; }
 :global(.developer-app-dialog .el-dialog__body) { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
@@ -342,12 +369,24 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 .secret-field label { color: var(--el-text-color-secondary); font-size: 13px; }
 .secret-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .secret-line code { flex: 1; overflow-wrap: anywhere; padding: 10px; background: var(--el-fill-color-light); }
+.mobile-list { display: none; }
+.mobile-item { padding: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); display: flex; flex-direction: column; gap: 6px; }
+.mobile-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mobile-item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.mobile-item-status { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 12px; color: var(--text-secondary); }
+.mobile-item .app-key { color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.mobile-item-meta { font-size: 12px; color: var(--text-tertiary); word-break: break-all; }
+.mobile-item-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.empty-state { padding: 24px 0; }
 @media (max-width: 768px) {
   .page-shell { height: calc(100dvh - 52px - 76px - 24px); overflow: hidden; }
   .page-header { align-items: stretch; flex-direction: column; }
   .header-actions { align-items: stretch; flex-direction: column; }
   .header-search { width: 100%; }
   .capability-groups { grid-template-columns: 1fr; }
-  :global(.developer-app-dialog.el-dialog) { height: 82dvh; margin-top: 9dvh !important; }
+  .table-area { overflow: auto; }
+  .table-area :deep(.el-table) { display: none; }
+  .mobile-list { display: flex; flex-direction: column; gap: 8px; min-height: 100%; }
+  :global(.developer-app-dialog.el-dialog) { max-height: 82dvh; margin-top: 9dvh !important; }
 }
 </style>

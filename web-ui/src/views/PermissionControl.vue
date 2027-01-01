@@ -28,7 +28,7 @@
               placeholder="union_id，可输入多个"
               style="width: 100%"
             />
-            <div class="field-tip">按统一用户 union_id 授予管理员权限，用户绑定的不同平台账号都会生效。</div>
+            <div class="field-tip">按统一用户 union_id 授予管理员权限，用户绑定的不同平台账号都会生效。修改后点击「保存权限配置」生效。</div>
           </el-form-item>
           <el-empty v-if="adapterOptions.length === 0" description="暂无适配器，请先在适配器页面添加平台" />
           <template v-else>
@@ -46,9 +46,8 @@
                 default-first-option
                 placeholder="用户 ID，可输入多个"
                 style="width: 100%"
-                @visible-change="onAdminSelectVisibleChange"
               />
-              <div class="field-tip">{{ selectedPlatformRemark }} 平台管理员用于系统级管理权限判断。修改后失焦自动保存。</div>
+              <div class="field-tip">{{ selectedPlatformRemark }} 平台管理员用于系统级管理权限判断。修改后点击「保存权限配置」生效。</div>
             </el-form-item>
           </template>
         </section>
@@ -108,8 +107,6 @@ const adapters = ref([])
 const platformAdminMap = reactive({})
 const platformAdminUnionIDs = ref([])
 const selectedPlatform = ref('')
-const lastSavedAdmins = ref({})
-let autoSaving = false
 const pageDescription = '统一管理平台管理员、群聊和用户访问规则。'
 
 const showPageDescription = () => {
@@ -171,12 +168,12 @@ const loadSettings = async () => {
       access_control: normalizeAccessControl(data.access_control)
     })
     syncPlatformAdminMap(form.platform_admins)
-    snapshotPlatformAdmins()
   } finally {
     loading.value = false
   }
 }
 
+// 所有字段统一通过「保存权限配置」保存，避免失焦自动保存与其他字段生效时机不一致
 const handleSave = async () => {
   saving.value = true
   try {
@@ -187,7 +184,6 @@ const handleSave = async () => {
       access_control: normalizeAccessControl(form.access_control)
     })
     ElMessage.success('权限配置已保存')
-    snapshotPlatformAdmins()
   } finally {
     saving.value = false
   }
@@ -263,47 +259,9 @@ function collectPlatformAdmins() {
   return [...unionAdmins, ...platformAdmins]
 }
 
-function snapshotPlatformAdmins() {
-  const snapshot = {}
-  Object.keys(platformAdminMap).forEach((platform) => {
-    snapshot[platform] = [...(platformAdminMap[platform] || [])]
-  })
-  lastSavedAdmins.value = snapshot
-}
-
 function onPlatformChange(platform) {
   if (platform && !Array.isArray(platformAdminMap[platform])) {
     platformAdminMap[platform] = []
-  }
-}
-
-function onAdminSelectVisibleChange(visible) {
-  if (visible) return
-  if (!selectedPlatform.value) return
-  const platform = selectedPlatform.value
-  const current = [...(platformAdminMap[platform] || [])].sort().join(',')
-  const saved = [...(lastSavedAdmins.value[platform] || [])].sort().join(',')
-  if (current === saved) return
-  autoSavePlatformAdmin(platform)
-}
-
-async function autoSavePlatformAdmin(platform) {
-  if (autoSaving) return
-  autoSaving = true
-  try {
-    form.platform_admins = collectPlatformAdmins()
-    await request.put('/settings', {
-      ...form,
-      platform_admins: form.platform_admins,
-      access_control: normalizeAccessControl(form.access_control)
-    })
-    lastSavedAdmins.value[platform] = [...(platformAdminMap[platform] || [])]
-    const label = adapterOptions.value.find(a => a.platform === platform)?.label || platform
-    ElMessage.success(`${label} 管理员已自动保存`)
-  } catch {
-    ElMessage.error('自动保存失败，请点击「保存权限配置」手动保存')
-  } finally {
-    autoSaving = false
   }
 }
 </script>
@@ -316,7 +274,7 @@ async function autoSavePlatformAdmin(platform) {
 .title-row { display: flex; align-items: center; gap: 6px; }
 .title { font-size: 18px; font-weight: 600; }
 .mobile-info-button { display: none; padding: 0; font-size: 16px; }
-.subtitle { margin-top: 6px; color: #909399; font-size: 13px; line-height: 1.5; }
+.subtitle { margin-top: 6px; color: var(--text-tertiary); font-size: 13px; line-height: 1.5; }
 
 .permission-form {
   flex: 1;
@@ -328,22 +286,22 @@ async function autoSavePlatformAdmin(platform) {
 .form-section {
   padding: 14px 16px 6px;
   margin-bottom: 14px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-default);
   border-radius: 10px;
-  background: #fff;
+  background: var(--bg-surface);
 }
 
 .section-title {
   margin-bottom: 14px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
 }
 
 .field-tip {
   width: 100%;
   margin-top: 4px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.5;
 }

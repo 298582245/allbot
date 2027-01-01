@@ -129,6 +129,54 @@ class AccountQLPluginScheduleTest(unittest.TestCase):
         self.assertEqual(result["notified"], 0)
         self.assertEqual(result["deleted"], 0)
 
+    def test_expiration_cleanup_does_not_notify_and_reports_only_deleted_rows(self):
+        account = {
+            "id": 1,
+            "account_name": "账号1",
+            "created_at": (
+                datetime.datetime.now(datetime.timezone.utc)
+                - datetime.timedelta(days=10)
+            ).isoformat(),
+        }
+        plugin = make_plugin()
+        ctx = FakeContext(accounts=[account])
+        sent = []
+
+        def request(action, _expected_action="account_response"):
+            ctx.requests.append(action)
+            if action["action"] == "account_list":
+                return [account]
+            if action["action"] == "account_delete":
+                return {"deleted": 1 if action["id"] == 1 else 0}
+            raise AssertionError(action)
+
+        ctx._request = request
+        async def send_message(**options):
+            sent.append(options)
+            return {}
+        ctx.send_message = send_message
+
+        result = asyncio.run(plugin.store(ctx).scan_expirations(notify_days=[0], delete_after_days=7))
+
+        self.assertEqual(result["notified"], 0)
+        self.assertEqual(result["deleted"], 1)
+        self.assertEqual(sent, [])
+
+    def test_manual_ck_and_expiration_checks_reply_with_progress_first(self):
+        plugin = make_plugin(account={"check_ck": lambda _account: {"valid": True}})
+        ctx = FakeContext()
+        ctx.is_admin = lambda: True
+
+        asyncio.run(plugin.check_ck(ctx))
+        asyncio.run(plugin.check_expirations(ctx))
+
+        self.assertEqual(ctx.replies, [
+            "正在进行【测试】CK检测",
+            "✅测试CK检测完成：账号 0 个，正常 0 个，失效 0 个，通知 0 个，异常 0 个。",
+            "正在进行【测试】授权过期检测",
+            "✅测试过期检测完成：账号 0 个，通知 0 个，删除 0 个，跳过 0 个。",
+        ])
+
 
 class AccountQLPluginRunHookTest(unittest.TestCase):
     def test_fake_scheduled_run_submits_script_task_by_default(self):

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1680,12 +1681,12 @@ func (m *Manager) newOpenAPICommandContext(ctx context.Context, endpoint types.O
 	case "python":
 		cmd := exec.CommandContext(ctx, resolved.Executable, "-u", filepath.Join(sdkRoot, "python", "allbot_direct.py"), "openapi", endpoint.Entry)
 		cmd.Dir = workDir
-		cmd.Env = append(os.Environ(), fmt.Sprintf("ALLBOT_PLUGIN_ID=%s", endpoint.ID), fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID), "PYTHONUTF8=1", "PYTHONUNBUFFERED=1")
+		cmd.Env = pluginProcessEnvironment(os.Environ(), []string{fmt.Sprintf("ALLBOT_PLUGIN_ID=%s", endpoint.ID), fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID), "PYTHONUTF8=1", "PYTHONUNBUFFERED=1"})
 		return cmd, nil
 	case "nodejs":
 		cmd := exec.CommandContext(ctx, resolved.Executable, filepath.Join(sdkRoot, "nodejs", "allbot_direct.js"), "openapi", endpoint.Entry)
 		cmd.Dir = workDir
-		cmd.Env = append(os.Environ(), fmt.Sprintf("ALLBOT_PLUGIN_ID=%s", endpoint.ID), fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID), fmt.Sprintf("NODE_PATH=%s", resolved.NodePath))
+		cmd.Env = pluginProcessEnvironment(os.Environ(), []string{fmt.Sprintf("ALLBOT_PLUGIN_ID=%s", endpoint.ID), fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID), fmt.Sprintf("NODE_PATH=%s", resolved.NodePath)})
 		return cmd, nil
 	default:
 		return nil, fmt.Errorf("不支持的运行时: %s", endpoint.Runtime)
@@ -1709,12 +1710,12 @@ func (m *Manager) newDirectCommandContext(ctx context.Context, plugin *types.Plu
 	case "python":
 		cmd := exec.CommandContext(ctx, resolved.Executable, "-u", entryPath)
 		cmd.Dir = pluginPath
-		cmd.Env = append(os.Environ(), fmt.Sprintf("ALLBOT_PLUGIN_ID=%s", plugin.ID), fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID), "PYTHONUTF8=1", "PYTHONUNBUFFERED=1")
+		cmd.Env = pluginProcessEnvironment(os.Environ(), []string{fmt.Sprintf("ALLBOT_PLUGIN_ID=%s", plugin.ID), fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID), "PYTHONUTF8=1", "PYTHONUNBUFFERED=1"})
 		return cmd, nil
 	case "nodejs":
 		cmd := exec.CommandContext(ctx, resolved.Executable, entryPath)
 		cmd.Dir = pluginPath
-		cmd.Env = append(os.Environ(), fmt.Sprintf("ALLBOT_PLUGIN_ID=%s", plugin.ID), fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID), fmt.Sprintf("NODE_PATH=%s", resolved.NodePath))
+		cmd.Env = pluginProcessEnvironment(os.Environ(), []string{fmt.Sprintf("ALLBOT_PLUGIN_ID=%s", plugin.ID), fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID), fmt.Sprintf("NODE_PATH=%s", resolved.NodePath)})
 		return cmd, nil
 	default:
 		return nil, fmt.Errorf("不支持的运行时: %s", plugin.Runtime)
@@ -2007,6 +2008,45 @@ func mergeScriptEnv(stored map[string]string, explicit map[string]string) map[st
 	return merged
 }
 
+func pluginProcessEnvironment(inherited, explicit []string) []string {
+	allowedInherited := map[string]struct{}{
+		"COMSPEC": {}, "HOMEDRIVE": {}, "HOMEPATH": {}, "HOME": {}, "LANG": {}, "LC_ALL": {},
+		"PATHEXT": {}, "PATH": {}, "SSL_CERT_DIR": {}, "SSL_CERT_FILE": {}, "SYSTEMROOT": {},
+		"TEMP": {}, "TMP": {}, "TMPDIR": {}, "TZ": {}, "USERPROFILE": {}, "WINDIR": {},
+	}
+	values := make(map[string]string, len(allowedInherited)+len(explicit))
+	add := func(item string, allowAny bool) {
+		key, value, ok := strings.Cut(item, "=")
+		key = strings.TrimSpace(key)
+		if !ok || key == "" || strings.ContainsRune(key, '\x00') {
+			return
+		}
+		normalized := strings.ToUpper(key)
+		if !allowAny {
+			if _, ok := allowedInherited[normalized]; !ok {
+				return
+			}
+		}
+		values[normalized] = key + "=" + value
+	}
+	for _, item := range inherited {
+		add(item, false)
+	}
+	for _, item := range explicit {
+		add(item, true)
+	}
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	env := make([]string, 0, len(keys))
+	for _, key := range keys {
+		env = append(env, values[key])
+	}
+	return env
+}
+
 func (m *Manager) runPluginScriptTask(ctx context.Context, logID int64, runtimeName, fullScript, workDir string, resolved deps.ResolvedRuntime, action ScriptRunAction, runTimeoutSeconds int) {
 	cmdArgs := []string{fullScript}
 	if runtimeName == "python" {
@@ -2017,19 +2057,20 @@ func (m *Manager) runPluginScriptTask(ctx context.Context, logID int64, runtimeN
 	}
 	cmd := exec.CommandContext(ctx, resolved.Executable, cmdArgs...)
 	cmd.Dir = workDir
-	cmd.Env = append(os.Environ(), "ALLBOT_SCRIPT_RUN=1", fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID))
+	runtimeEnv := []string{"ALLBOT_SCRIPT_RUN=1", fmt.Sprintf("ALLBOT_RUNTIME_PROFILE=%s", resolved.Profile.ID)}
 	if runtimeName == "nodejs" {
-		cmd.Env = append(cmd.Env, fmt.Sprintf("NODE_PATH=%s", resolved.NodePath))
+		runtimeEnv = append(runtimeEnv, fmt.Sprintf("NODE_PATH=%s", resolved.NodePath))
 	} else if runtimeName == "python" {
-		cmd.Env = append(cmd.Env, "PYTHONUTF8=1", "PYTHONUNBUFFERED=1")
+		runtimeEnv = append(runtimeEnv, "PYTHONUTF8=1", "PYTHONUNBUFFERED=1")
 	}
 	for key, value := range action.Env {
 		key = strings.TrimSpace(key)
 		if key == "" || strings.ContainsAny(key, "=\x00") {
 			continue
 		}
-		cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%s", key, value))
+		runtimeEnv = append(runtimeEnv, fmt.Sprintf("%s=%s", key, value))
 	}
+	cmd.Env = pluginProcessEnvironment(os.Environ(), runtimeEnv)
 	output := &scriptOutputBuffer{}
 	cmd.Stdout = output
 	cmd.Stderr = output

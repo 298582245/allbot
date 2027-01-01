@@ -32,7 +32,6 @@ import (
 	"github.com/allbot/allbot/core/session"
 	"github.com/allbot/allbot/core/types"
 	"github.com/allbot/allbot/core/updater"
-	"github.com/allbot/allbot/core/utils"
 )
 
 type jsonEnvelope struct {
@@ -124,6 +123,7 @@ type Server struct {
 	httpServer                   *http.Server
 	openAPIAccess                atomicOpenAPIAccess
 	openAPIStats                 *openAPIStatsRecorder
+	developerLogs                *developerLogStore
 }
 
 func NewServer(port string, pluginManager *plugin.Manager, router *router.Router, adapterManager *config.AdapterManager, webFS fs.FS) *Server {
@@ -162,10 +162,12 @@ func (s *Server) SetWebChatEmailSender(sender webChatEmailSender) {
 }
 
 func (s *Server) Start() error {
+	s.developerLogs = openDeveloperLogs("developer-logs")
 	mux := http.NewServeMux()
 	s.registerDeveloperRoutes(mux)
 	mux.HandleFunc("/api/login", s.handleLogin)
 	mux.HandleFunc("/api/logout", s.handleLogout)
+	mux.HandleFunc("/api/logout-all", s.handleLogoutAll)
 	mux.HandleFunc("/api/open/payments/notify/epay", s.handlePaymentNotifyEpay)
 	mux.HandleFunc("/api/open/payments/return/epay", s.handlePaymentReturnEpay)
 	mux.HandleFunc("/api/open/payments/qrcode/", s.handlePaymentQRCode)
@@ -175,6 +177,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/open/web-chat/", s.handleWebChatAPI)
 	mux.HandleFunc("/api/open/adapters/feishu/", s.handleFeishuAdapterCallback)
 	mux.HandleFunc("/api/open/adapters/wechat-official/", s.handleWechatOfficialAdapterCallback)
+	mux.HandleFunc("/api/open/adapters/custom/", s.handleCustomAdapterCallback)
 	mux.HandleFunc("/api/open/", s.handleOpenAPI)
 	mux.HandleFunc("/api/open-apis", s.handleOpenAPIConfigs)
 	mux.HandleFunc("/api/open-apis/", s.handleOpenAPIConfigDetail)
@@ -214,6 +217,10 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/images", s.handleImages)
 	mux.HandleFunc("/api/images/", s.handleImageDetail)
 	mux.HandleFunc("/api/adapter-platforms", s.handleAdapterPlatforms)
+	mux.HandleFunc("/api/adapter-definitions/import", s.handleAdapterImport)
+	mux.HandleFunc("/api/adapter-definitions", s.handleAdapterDefinitions)
+	mux.HandleFunc("/api/adapter-definitions/", s.handleAdapterDefinitionDetail)
+	mux.HandleFunc("/api/adapter-code/", s.handleAdapterCode)
 	mux.HandleFunc("/api/adapters", s.handleAdapters)
 	mux.HandleFunc("/api/adapters/", s.handleAdapterDetail)
 	mux.HandleFunc("/api/logs/settings", s.handleLogSettings)
@@ -343,6 +350,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	if server != nil {
 		shutdownErr = server.Shutdown(ctx)
 	}
+	if s.developerLogs != nil {
+		s.developerLogs.close()
+	}
 	if s.openAPIStats != nil {
 		if err := s.openAPIStats.Close(); err != nil {
 			log.Printf("[WARN] OpenAPI 调用统计关闭失败: %v", err)
@@ -364,6 +374,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.jsonError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	limiter := s.loginLimiterForRequest()
+	ipKey := adminLoginIPKey(r)
+	if allowed, retryAfter := limiter.allowRequest(ipKey); !allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryAfter.Seconds()))))
+		s.jsonError(w, "登录请求过于频繁", http.StatusTooManyRequests)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
 	var req struct{ Username, Password string }
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -372,7 +389,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Username = strings.TrimSpace(req.Username)
 	loginKey := adminLoginKey(r, req.Username)
-	if blocked, retryAfter := s.loginLimiterForRequest().blocked(loginKey); blocked {
+	if blocked, retryAfter := limiter.blocked(loginKey); blocked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
+		s.jsonError(w, "Too many login attempts", http.StatusTooManyRequests)
+		return
+	}
+	if blocked, retryAfter := limiter.blockedIP(ipKey); blocked {
 		w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
 		s.jsonError(w, "Too many login attempts", http.StatusTooManyRequests)
 		return
@@ -382,17 +404,31 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.jsonError(w, "读取管理员配置失败", http.StatusInternalServerError)
 		return
 	}
+	if req.Username != username || req.Password == "" {
+		limiter.recordFailure(loginKey)
+		limiter.recordFailure(ipKey)
+		s.jsonError(w, "Invalid credentials", http.StatusUnauthorized)
+		return
+	}
+	if !limiter.tryPasswordCheck() {
+		w.Header().Set("Retry-After", "1")
+		s.jsonError(w, "登录请求过于频繁", http.StatusTooManyRequests)
+		return
+	}
 	ok, err := s.adapterManager.GetDatabase().VerifyAdminPassword(req.Password)
+	limiter.releasePasswordCheck()
 	if err != nil {
 		s.jsonError(w, "校验管理员密码失败", http.StatusInternalServerError)
 		return
 	}
-	if req.Username != username || !ok {
-		s.loginLimiterForRequest().recordFailure(loginKey)
+	if !ok {
+		limiter.recordFailure(loginKey)
+		limiter.recordFailure(ipKey)
 		s.jsonError(w, "Invalid credentials", http.StatusUnauthorized)
 		return
 	}
-	s.loginLimiterForRequest().clear(loginKey)
+	limiter.clear(loginKey)
+	limiter.clear(ipKey)
 	token, csrfToken, err := s.createAdminSession()
 	if err != nil {
 		s.jsonError(w, "创建登录会话失败", http.StatusInternalServerError)
@@ -837,7 +873,11 @@ func (s *Server) handleAdapters(w http.ResponseWriter, r *http.Request) {
 		result := make([]map[string]interface{}, 0, len(adapters))
 		for _, item := range adapters {
 			running := s.adapterManager.IsAdapterRunning(item.ID)
-			result = append(result, map[string]interface{}{"id": item.ID, "platform": item.Platform, "remark": item.Remark, "description": item.Description, "enabled": item.Enabled, "pinned": item.Pinned, "config": utils.MaskSensitiveConfig(item.Config), "running": running, "created_at": item.CreatedAt, "updated_at": item.UpdatedAt})
+			configData, configErr := s.adapterManager.AdapterConfigData(item.ID)
+			if configErr != nil {
+				configData = item.Config
+			}
+			result = append(result, map[string]interface{}{"id": item.ID, "platform": item.Platform, "remark": item.Remark, "description": item.Description, "enabled": item.Enabled, "pinned": item.Pinned, "config": s.adapterManager.MaskAdapterConfigData(item.ID, configData), "running": running, "created_at": item.CreatedAt, "updated_at": item.UpdatedAt})
 		}
 		sort.SliceStable(result, func(i, j int) bool {
 			return boolValue(result[i], "pinned", false) && !boolValue(result[j], "pinned", false)
@@ -878,6 +918,10 @@ func (s *Server) handleAdapterDetail(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodDelete {
 		if idErr == nil {
 			_ = s.adapterManager.StopAdapterByID(id)
+			if err := s.adapterManager.DeleteCustomAdapterData(id); err != nil {
+				s.jsonError(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
 			if err := s.adapterManager.GetDatabase().DeleteAdapterByID(id); err != nil {
 				s.jsonError(w, err.Error(), http.StatusInternalServerError)
 				return
@@ -923,7 +967,11 @@ func (s *Server) handleAdapterDetail(w http.ResponseWriter, r *http.Request) {
 			s.jsonError(w, "配置不存在", http.StatusNotFound)
 			return
 		}
-		s.jsonResponse(w, map[string]interface{}{"id": item.ID, "platform": item.Platform, "remark": item.Remark, "description": item.Description, "enabled": item.Enabled, "pinned": item.Pinned, "config": utils.MaskSensitiveConfig(item.Config), "running": s.adapterManager.IsAdapterRunning(item.ID), "created_at": item.CreatedAt, "updated_at": item.UpdatedAt})
+		configData, configErr := s.adapterManager.AdapterConfigData(item.ID)
+		if configErr != nil {
+			configData = item.Config
+		}
+		s.jsonResponse(w, map[string]interface{}{"id": item.ID, "platform": item.Platform, "remark": item.Remark, "description": item.Description, "enabled": item.Enabled, "pinned": item.Pinned, "config": s.adapterManager.MaskAdapterConfigData(item.ID, configData), "running": s.adapterManager.IsAdapterRunning(item.ID), "created_at": item.CreatedAt, "updated_at": item.UpdatedAt})
 		return
 	}
 	s.jsonError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -938,6 +986,11 @@ func (s *Server) handleAdapterAction(w http.ResponseWriter, id int64, action str
 		}
 	case "unpin":
 		if err := s.adapterManager.SetAdapterPinned(id, false); err != nil {
+			s.jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	case "reload":
+		if err := s.adapterManager.ReloadAdapterByID(id); err != nil {
 			s.jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -1733,6 +1786,23 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	s.clearSessionCookie(w, r)
 	s.jsonResponse(w, map[string]bool{"success": true})
+}
+
+// handleLogoutAll revokes every active admin session on this server.
+func (s *Server) handleLogoutAll(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		s.jsonError(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.revokeAllAdminSessions()
+	s.clearSessionCookie(w, r)
+	s.jsonResponse(w, map[string]string{"message": "已退出所有设备"})
+}
+
+func (s *Server) revokeAllAdminSessions() {
+	s.sessionMu.Lock()
+	clear(s.sessions)
+	s.sessionMu.Unlock()
 }
 
 // accessCodeConfig 读取访问码开关与码值，读取失败时按未开启处理，避免误锁后台。

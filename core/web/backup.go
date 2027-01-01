@@ -279,6 +279,7 @@ func (s *Server) handleDownloadBackup(w http.ResponseWriter, r *http.Request, na
 		s.jsonError(w, "读取备份失败: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, file.Name))
 	http.ServeFile(w, r, file.Path)

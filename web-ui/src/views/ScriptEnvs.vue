@@ -42,10 +42,14 @@
       <div v-loading="loading" class="env-table-wrap desktop-env-table">
         <el-table ref="tableRef" :data="pagedItems" row-key="id" stripe border height="100%" class="env-table" @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="48" />
-          <el-table-column prop="id" label="序号" width="72" />
+          <el-table-column label="序号" width="72">
+            <template #default="{ row }">
+              <span class="id-with-pin"><span class="pin-id">{{ row.id }}</span><svg v-if="row.pinned" class="pin-icon" viewBox="0 0 24 24" width="14" height="14"><path d="M16 9V4l1-1V2H7v1l1 1v5l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z" fill="currentColor"/></svg></span>
+            </template>
+          </el-table-column>
           <el-table-column prop="name" label="变量名" min-width="180" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="name-with-pin"><code>{{ row.name }}</code><svg v-if="row.pinned" class="pin-icon" viewBox="0 0 24 24" width="14" height="14"><path d="M16 9V4l1-1V2H7v1l1 1v5l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z" fill="currentColor"/></svg></span>
+              <code>{{ row.name }}</code>
             </template>
           </el-table-column>
           <el-table-column label="变量值" min-width="220">
@@ -54,10 +58,18 @@
                 <el-tooltip :content="String(row.value || '')" placement="top" :disabled="!visibleValueIds[row.id]">
                   <span class="value-text">{{ visibleValueIds[row.id] ? row.value : maskValue(row.value) }}</span>
                 </el-tooltip>
-                <el-icon class="eye-toggle" @click="toggleValueVisible(row)">
-                  <View v-if="!visibleValueIds[row.id]" />
-                  <Hide v-else />
-                </el-icon>
+                <button
+                  type="button"
+                  class="eye-toggle"
+                  :aria-label="visibleValueIds[row.id] ? '隐藏变量值' : '显示变量值'"
+                  :aria-pressed="Boolean(visibleValueIds[row.id])"
+                  @click="toggleValueVisible(row)"
+                >
+                  <el-icon>
+                    <View v-if="!visibleValueIds[row.id]" />
+                    <Hide v-else />
+                  </el-icon>
+                </button>
               </div>
             </template>
           </el-table-column>
@@ -85,13 +97,13 @@
           <div class="mobile-env-title">
             <div class="mobile-title-left">
               <el-checkbox :model-value="isSelected(row)" @change="toggleMobileSelection(row, $event)" />
-              <span class="mobile-index">#{{ row.id }}</span>
-              <span class="name-with-pin"><code>{{ row.name }}</code><svg v-if="row.pinned" class="pin-icon" viewBox="0 0 24 24" width="14" height="14"><path d="M16 9V4l1-1V2H7v1l1 1v5l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z" fill="currentColor"/></svg></span>
+              <span class="mobile-index id-with-pin"><span class="pin-id">#{{ row.id }}</span><svg v-if="row.pinned" class="pin-icon" viewBox="0 0 24 24" width="14" height="14"><path d="M16 9V4l1-1V2H7v1l1 1v5l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z" fill="currentColor"/></svg></span>
+              <span class="name-with-pin"><code>{{ row.name }}</code></span>
             </div>
             <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag>
           </div>
           <div class="mobile-field-grid">
-            <div><span>变量值</span><div class="mobile-value-wrap"><strong>{{ visibleValueIds[row.id] ? row.value : maskValue(row.value) }}</strong><el-icon class="eye-toggle" @click="toggleValueVisible(row)"><View v-if="!visibleValueIds[row.id]" /><Hide v-else /></el-icon></div></div>
+            <div><span>变量值</span><div class="mobile-value-wrap"><strong>{{ visibleValueIds[row.id] ? row.value : maskValue(row.value) }}</strong><button type="button" class="eye-toggle" :aria-label="visibleValueIds[row.id] ? '隐藏变量值' : '显示变量值'" :aria-pressed="Boolean(visibleValueIds[row.id])" @click="toggleValueVisible(row)"><el-icon><View v-if="!visibleValueIds[row.id]" /><Hide v-else /></el-icon></button></div></div>
             <div><span>备注</span><strong>{{ row.remark || '-' }}</strong></div>
           </div>
           <div class="mobile-card-actions">
@@ -441,11 +453,14 @@ onMounted(loadItems)
 .field-tip { color: #909399; font-size: 12px; line-height: 1.6; margin-top: 6px; }
 .name-with-pin { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .name-with-pin code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.pin-icon { color: #6366f1; flex-shrink: 0; }
+.id-with-pin { display: inline-flex; align-items: center; gap: 2px; }
+.pin-id { min-width: 2em; text-align: right; }
+.pin-icon { color: var(--brand-500); flex-shrink: 0; }
 .value-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .value-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eye-toggle { cursor: pointer; color: #909399; flex-shrink: 0; font-size: 15px; }
-.eye-toggle:hover { color: #6366f1; }
+.eye-toggle { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-tertiary); flex-shrink: 0; font-size: 15px; cursor: pointer; transition: color var(--transition-fast), background-color var(--transition-fast); }
+.eye-toggle:hover { color: var(--brand-600); background: var(--bg-surface-hover); }
+.eye-toggle:focus-visible { outline: 2px solid var(--brand-300); outline-offset: 1px; }
 .mobile-value-wrap { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 code { font-family: Consolas, Monaco, monospace; }
 

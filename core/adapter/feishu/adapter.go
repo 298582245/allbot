@@ -39,6 +39,7 @@ const (
 )
 
 type FeishuAdapter struct {
+	remark            string
 	appID             string
 	appSecret         string
 	verificationToken string
@@ -170,6 +171,9 @@ func (a *FeishuAdapter) GetPlatform() string {
 	return platformName
 }
 
+func (a *FeishuAdapter) SetRemark(remark string) { a.remark = strings.TrimSpace(remark) }
+func (a *FeishuAdapter) remarkTag() string       { return contract.RemarkTag(a.remark) }
+
 func (a *FeishuAdapter) GetBotIdentity(msg *types.Message) contract.BotIdentity {
 	return contract.BotIdentity{Label: "机器人 App ID", Value: strings.TrimSpace(a.appID)}
 }
@@ -191,7 +195,7 @@ func (a *FeishuAdapter) Start() error {
 	if err := a.startLongConnectionFunc(); err != nil {
 		return err
 	}
-	log.Printf("飞书机器人 Adapter 已启动，长连接事件订阅已开启，HTTP 回调路径: %s", a.callbackPath)
+	log.Printf("飞书机器人 Adapter 已启动%s，长连接事件订阅已开启，HTTP 回调路径: %s", a.remarkTag(), a.callbackPath)
 	return nil
 }
 
@@ -200,7 +204,7 @@ func (a *FeishuAdapter) Stop() error {
 		close(a.stopped)
 		a.stopLongConnection()
 	})
-	log.Printf("飞书机器人 Adapter 已停止")
+	log.Printf("飞书机器人 Adapter 已停止%s", a.remarkTag())
 	return nil
 }
 
@@ -215,11 +219,11 @@ func (a *FeishuAdapter) startLongConnection() error {
 		a.appID,
 		a.appSecret,
 		larkws.WithEventHandler(eventHandler),
-		larkws.WithOnReady(func() { log.Printf("飞书长连接已就绪") }),
-		larkws.WithOnError(func(err error) { log.Printf("[WARN][飞书] 长连接异常: %v", err) }),
-		larkws.WithOnReconnecting(func() { log.Printf("[INFO][飞书] 长连接正在重连") }),
-		larkws.WithOnReconnected(func() { log.Printf("[INFO][飞书] 长连接已重连") }),
-		larkws.WithOnDisconnected(func() { log.Printf("[INFO][飞书] 长连接已断开") }),
+		larkws.WithOnReady(func() { log.Printf("飞书长连接已就绪%s", a.remarkTag()) }),
+		larkws.WithOnError(func(err error) { log.Printf("[WARN][飞书]%s 长连接异常: %v", a.remarkTag(), err) }),
+		larkws.WithOnReconnecting(func() { log.Printf("[INFO][飞书]%s 长连接正在重连", a.remarkTag()) }),
+		larkws.WithOnReconnected(func() { log.Printf("[INFO][飞书]%s 长连接已重连", a.remarkTag()) }),
+		larkws.WithOnDisconnected(func() { log.Printf("[INFO][飞书]%s 长连接已断开", a.remarkTag()) }),
 	)
 
 	a.wsMu.Lock()
@@ -235,7 +239,7 @@ func (a *FeishuAdapter) startLongConnection() error {
 
 	go func() {
 		if err := client.Start(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("[WARN][飞书] 长连接启动失败: %v", err)
+			log.Printf("[WARN][飞书]%s 长连接启动失败: %v", a.remarkTag(), err)
 		}
 	}()
 	return nil
@@ -311,12 +315,12 @@ func (a *FeishuAdapter) SendMessage(target string, text string) error {
 	}
 	parts := contract.SplitTextMessage(text, contract.DefaultTextMessageLimit)
 	if len(parts) > 1 {
-		log.Printf("[WARN][飞书][%s] 文本长度 %d 超过 %d，拆分为 %d 段发送", target, contract.TextRuneCount(text), contract.DefaultTextMessageLimit, len(parts))
+		log.Printf("[WARN][飞书]%s[%s] 文本长度 %d 超过 %d，拆分为 %d 段发送", a.remarkTag(), target, contract.TextRuneCount(text), contract.DefaultTextMessageLimit, len(parts))
 	}
 	for index, part := range parts {
 		if err := a.sendMessagePart(target, part); err != nil {
 			sendErr := fmt.Errorf("飞书第 %d/%d 段发送失败: %w", index+1, len(parts), err)
-			log.Printf("[ERROR][飞书][%s]：%v", target, sendErr)
+			log.Printf("[ERROR][飞书]%s[%s]：%v", a.remarkTag(), target, sendErr)
 			return sendErr
 		}
 	}
@@ -331,7 +335,7 @@ func (a *FeishuAdapter) sendMessagePart(target string, text string) error {
 	if err := a.sendFeishuMessage(target, "text", string(content)); err != nil {
 		return err
 	}
-	log.Printf("[INFO][发送][飞书][%s]：%s", target, text)
+	log.Printf("[INFO][发送][飞书]%s[%s]：%s", a.remarkTag(), target, text)
 	return nil
 }
 
@@ -342,7 +346,7 @@ func (a *FeishuAdapter) SendMarkdown(target string, markdown string) error {
 	}
 	parts := contract.SplitMarkdownMessage(markdown, contract.DefaultRichMessageLimit)
 	if len(parts) > 1 {
-		log.Printf("[WARN][飞书][%s] Markdown 长度 %d 超过 %d，拆分为 %d 段发送", target, contract.TextRuneCount(markdown), contract.DefaultRichMessageLimit, len(parts))
+		log.Printf("[WARN][飞书]%s[%s] Markdown 长度 %d 超过 %d，拆分为 %d 段发送", a.remarkTag(), target, contract.TextRuneCount(markdown), contract.DefaultRichMessageLimit, len(parts))
 	}
 	for index, part := range parts {
 		content, err := json.Marshal(map[string]interface{}{
@@ -359,7 +363,7 @@ func (a *FeishuAdapter) SendMarkdown(target string, markdown string) error {
 		if err != nil {
 			return err
 		}
-		log.Printf("[发送][飞书][%s]：[Markdown] %s", target, part)
+		log.Printf("[发送][飞书]%s[%s]：[Markdown] %s", a.remarkTag(), target, part)
 		if err := a.sendFeishuMessage(target, "interactive", string(content)); err != nil {
 			return fmt.Errorf("飞书 Markdown 第 %d/%d 段发送失败: %w", index+1, len(parts), err)
 		}
@@ -375,7 +379,7 @@ func (a *FeishuAdapter) SendImage(target string, imageURL string) error {
 	if imageURL == "" {
 		return fmt.Errorf("飞书图片地址不能为空")
 	}
-	log.Printf("[发送][飞书][%s]：[图片] %s", target, imageURL)
+	log.Printf("[发送][飞书]%s[%s]：[图片] %s", a.remarkTag(), target, imageURL)
 	imageKey, err := a.uploadImage(imageURL)
 	if err != nil {
 		return err
@@ -451,9 +455,9 @@ func (a *FeishuAdapter) handleP2MessageReceiveV1(event *larkim.P2MessageReceiveV
 	callback := callbackPayloadFromP2MessageReceiveV1(event)
 	if msg := a.buildMessage(callback); msg != nil {
 		if msg.GroupID == "" {
-			log.Printf("[接收][飞书][%s(私聊)]：%s", msg.UserID, msg.Content)
+			log.Printf("[接收][飞书]%s[%s(私聊)]：%s", a.remarkTag(), msg.UserID, msg.Content)
 		} else {
-			log.Printf("[接收][飞书][%s(群 %s)]：%s", msg.UserID, msg.GroupID, msg.Content)
+			log.Printf("[接收][飞书]%s[%s(群 %s)]：%s", a.remarkTag(), msg.UserID, msg.GroupID, msg.Content)
 		}
 		a.dispatchMessage(msg)
 	}

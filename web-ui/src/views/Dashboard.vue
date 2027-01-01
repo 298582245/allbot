@@ -3,18 +3,18 @@
     <el-row :gutter="20" class="stats-row">
       <el-col :xs="12" :sm="12" :md="6" v-for="stat in stats" :key="stat.title">
         <el-card class="stat-card">
-          <div class="stat-icon" :style="{ '--stat-gradient': stat.color }">
-            <component :is="stat.icon" />
-          </div>
           <div class="stat-content">
+            <div class="stat-title">
+              <span v-if="stat.status" class="status-dot" :class="`is-${stat.status}`"></span>
+              {{ stat.title }}
+            </div>
             <el-tooltip :disabled="!stat.tooltip" :content="stat.tooltip" placement="top">
               <el-skeleton-item v-if="systemStatusLoading" variant="text" class="stat-value-skeleton" />
               <div v-else class="stat-value">{{ stat.value }}</div>
             </el-tooltip>
-            <div class="stat-title">{{ stat.title }}</div>
             <el-tooltip :disabled="!stat.subtextTooltip" :content="stat.subtextTooltip" placement="top">
               <el-skeleton-item v-if="systemStatusLoading" variant="text" class="stat-subtext-skeleton" />
-              <div v-else v-show="stat.subtext" class="stat-subtext">{{ stat.subtext }}</div>
+              <div v-else v-show="stat.subtext" class="stat-subtext" :class="{ warn: stat.warn }">{{ stat.subtext }}</div>
             </el-tooltip>
           </div>
         </el-card>
@@ -99,19 +99,14 @@
 <script setup>
 defineOptions({ name: 'Dashboard' })
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import {
-  TrendCharts,
-  Grid as GridIcon,
-  Connection as ConnectionIcon,
-  ChatLineRound
-} from '@element-plus/icons-vue'
 import { getSystemStatus, getMessageStats } from '@/api'
+import { useAutoRefresh } from '@/utils/useAutoRefresh'
 
 const stats = ref([
-  { title: '当前运行', value: '--', subtext: '', icon: TrendCharts, color: 'var(--brand-500)' },
-  { title: '运行插件', value: 0, subtext: '共 0 个插件', icon: GridIcon, color: 'var(--color-success)' },
-  { title: '在线机器人', value: 0, subtext: '共 0 个机器人', icon: ConnectionIcon, color: 'var(--brand-400)' },
-  { title: '今日消息', value: 0, subtext: '累计 0 条', icon: ChatLineRound, color: 'var(--color-warning)' }
+  { title: '当前运行', value: '--', subtext: '', status: 'success' },
+  { title: '运行插件', value: 0, subtext: '共 0 个插件' },
+  { title: '在线机器人', value: 0, subtext: '共 0 个机器人' },
+  { title: '今日消息', value: 0, subtext: '累计 0 条' }
 ])
 
 const statsMode = ref('date')
@@ -150,7 +145,6 @@ let memoryChart = null
 let echarts = null
 let chartsReady = false
 let chartsLoadPromise = null
-let refreshTimer = null
 let uptimeTimer = null
 let totalUptimeBaseSeconds = null
 let currentUptimeBaseSeconds = null
@@ -264,7 +258,7 @@ const renderMessageChart = () => {
   messageChart.setOption({
     title: { text: title, left: 0, top: 0, textStyle: { fontSize: 15, fontWeight: 600 } },
     color: ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#64748b', '#8b5cf6', '#06b6d4', '#ec4899'],
-    tooltip: { trigger: 'axis' },
+    tooltip: { trigger: 'axis', confine: true },
     legend: {
       top: 28,
       type: 'scroll',
@@ -315,6 +309,7 @@ function renderUsagePie(chartRef, chartInstance, setChart, name, allBotPercent, 
     color: [allBotColor, systemColor, '#e5e7eb'],
     tooltip: {
       trigger: 'item',
+      confine: true,
       formatter: item => `${item.name}: ${formatPercent(realValues[item.name] ?? item.value)}`
     },
     series: [{
@@ -332,6 +327,12 @@ function renderUsagePie(chartRef, chartInstance, setChart, name, allBotPercent, 
       ]
     }]
   }, true)
+}
+
+function visualResourcePercent(value) {
+  const percent = clampPercent(value)
+  if (percent < 10) return 10
+  return percent
 }
 
 function setResourceStatus(status) {
@@ -360,12 +361,6 @@ function clampPercent(value) {
   const number = Number(value)
   if (!Number.isFinite(number) || number < 0) return 0
   return Math.min(100, number)
-}
-
-function visualResourcePercent(value) {
-  const percent = clampPercent(value)
-  if (percent < 10) return 10
-  return percent
 }
 
 function normalizeBytes(value) {
@@ -539,6 +534,8 @@ function setAdapterCountStat(total, running) {
   stats.value[2].tooltip = `运行中机器人: ${formatExactCount(runningCount)}`
   stats.value[2].subtext = `共 ${formatCompactCount(totalCount)} 个机器人`
   stats.value[2].subtextTooltip = `机器人总数: ${formatExactCount(totalCount)}`
+  // 有未运行的机器人时给出提示色，和正常状态区分开
+  stats.value[2].warn = totalCount > 0 && runningCount < totalCount
 }
 
 function setMessageCountStat(total, today) {
@@ -573,18 +570,16 @@ watch(chartDimension, () => {
   renderMessageChart()
 })
 
+useAutoRefresh(loadData)
+
 onMounted(() => {
   loadData()
   loadCharts()
-  refreshTimer = setInterval(loadData, 5000)
   uptimeTimer = setInterval(updateUptimeDisplay, 1000)
   window.addEventListener('resize', resizeCharts)
 })
 
 onUnmounted(() => {
-  if (refreshTimer) {
-    clearInterval(refreshTimer)
-  }
   if (uptimeTimer) {
     clearInterval(uptimeTimer)
   }
@@ -610,72 +605,17 @@ onUnmounted(() => {
 }
 
 .stat-card {
-  cursor: pointer;
-  transition: transform var(--transition-normal), box-shadow var(--transition-normal);
   height: 100%;
   overflow: hidden;
-}
-
-.stat-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-md);
 }
 
 .stat-card :deep(.el-card__body) {
   display: flex;
   align-items: center;
-  padding: 20px;
+  padding: 18px 20px;
   min-height: 104px;
   box-sizing: border-box;
   overflow: hidden;
-}
-
-.stat-icon {
-  position: relative;
-  width: 46px;
-  height: 46px;
-  border-radius: var(--radius-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: white;
-  font-size: 20px;
-  margin-right: 16px;
-  background: color-mix(in srgb, white 88%, transparent);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.72),
-    0 4px 14px rgba(31, 41, 55, 0.08);
-  overflow: hidden;
-}
-
-.stat-icon::before {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  border-radius: var(--radius-sm);
-  background: var(--stat-gradient);
-  opacity: 0.9;
-}
-
-.stat-icon::after {
-  content: '';
-  position: absolute;
-  top: 7px;
-  left: 9px;
-  width: 18px;
-  height: 10px;
-  border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.25);
-  filter: blur(1px);
-}
-
-.stat-icon :deep(svg) {
-  position: relative;
-  z-index: 1;
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.8;
 }
 
 .stat-content {
@@ -687,7 +627,7 @@ onUnmounted(() => {
   display: block;
   width: 76px;
   height: 32px;
-  margin-bottom: 5px;
+  margin: 4px 0 5px;
 }
 
 .stat-subtext-skeleton {
@@ -696,29 +636,40 @@ onUnmounted(() => {
   height: 16px;
 }
 
+.stat-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
 .stat-value {
+  margin: 4px 0 2px;
   font-size: 28px;
-  font-weight: 800;
+  font-weight: 500;
   font-family: var(--font-heading);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
   color: var(--text-primary);
-  margin-bottom: 5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   letter-spacing: -0.02em;
 }
 
-.stat-title {
-  font-size: 14px;
-  color: var(--text-secondary);
+.stat-subtext {
+  font-size: 12px;
   line-height: 18px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.stat-subtext {
-  margin-top: 0;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-success);
+.stat-subtext.warn {
+  color: #b45309;
 }
 
 .card-header {
@@ -773,61 +724,41 @@ onUnmounted(() => {
 }
 
 .resource-panel {
-  position: relative;
-  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
   padding: 20px 14px 16px;
-  background:
-    radial-gradient(circle at 22% 18%, rgba(99, 102, 241, 0.04), transparent 40%),
-    linear-gradient(145deg, var(--bg-surface) 0%, var(--bg-surface-hover) 100%);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  background: var(--bg-surface);
   overflow: hidden;
 }
 
-.resource-panel::after {
-  content: '';
-  position: absolute;
-  right: -36px;
-  bottom: -42px;
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  background: rgba(99, 102, 241, 0.05);
-}
-
 .resource-title {
-  position: relative;
-  z-index: 1;
   color: var(--text-secondary);
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   text-align: center;
 }
 
 .resource-chart {
-  position: relative;
-  z-index: 1;
   width: 100%;
   height: 260px;
 }
 
 .resource-value {
-  position: relative;
-  z-index: 1;
   margin-top: -18px;
   color: var(--text-primary);
   font-size: 28px;
-  font-weight: 700;
+  font-weight: 500;
   font-family: var(--font-heading);
+  font-variant-numeric: tabular-nums;
   text-align: center;
   letter-spacing: -0.02em;
 }
 
 .resource-detail {
-  position: relative;
-  z-index: 1;
-  margin-top: 8px;
+  margin-top: 6px;
   color: var(--text-secondary);
   font-size: 13px;
+  line-height: 20px;
   text-align: center;
   word-break: break-all;
 }
@@ -844,36 +775,13 @@ onUnmounted(() => {
     row-gap: 12px;
   }
 
-  .stat-card:hover {
-    transform: none;
-  }
-
   .stat-card :deep(.el-card__body) {
     min-height: 92px;
     padding: 14px;
   }
 
-  .stat-icon {
-    width: 42px;
-    height: 42px;
-    border-radius: 13px;
-    font-size: 18px;
-    margin-right: 12px;
-  }
-
-  .stat-icon::before {
-    inset: 4px;
-    border-radius: 10px;
-  }
-
-  .stat-icon :deep(svg) {
-    width: 17px;
-    height: 17px;
-  }
-
   .stat-value {
     font-size: 22px;
-    margin-bottom: 2px;
   }
 
   .stat-title {
@@ -882,9 +790,8 @@ onUnmounted(() => {
   }
 
   .stat-subtext {
-    font-size: 11px;
-    line-height: 14px;
-    white-space: nowrap;
+    font-size: 12px;
+    line-height: 16px;
   }
 
   .chart-header {
@@ -911,19 +818,6 @@ onUnmounted(() => {
   .stat-card :deep(.el-card__body) {
     min-height: 86px;
     padding: 12px;
-  }
-
-  .stat-icon {
-    width: 38px;
-    height: 38px;
-    font-size: 17px;
-    margin-right: 10px;
-    border-radius: 12px;
-  }
-
-  .stat-icon :deep(svg) {
-    width: 16px;
-    height: 16px;
   }
 
   .stat-value {

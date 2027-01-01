@@ -53,6 +53,7 @@
   - `web_chat`：WebChat 入口展示配置
   - `user_config`：用户配置默认值
   - `user_config_schema`：后台插件参数面板表单
+- `dependencies` 必须是对象，键为依赖包名、值为版本范围，例如 `{"axios":"^1.7.0"}`；没有依赖时写 `{}`，不能写成数组 `[]`。
 - 插件运行配置由作者默认值和用户覆盖组成：`plugin.json` 保存作者默认值，用户在后台修改的系统字段（如 `enabled`、`pinned`、`priority`、`trigger`、平台、访问控制、Web 配置等）保存到同目录 `plugin.data.system_config`。读取时用户覆盖优先；未覆盖的字段继续使用 `plugin.json`，因此插件更新默认配置不会覆盖用户修改，也不会要求用户重复配置。
 - `user_config_schema` 字段规则：
   - `key`：配置键名，必须和 `user_config`、代码里的 `ctx.config(key)` 一致；`divider` 可不填
@@ -164,6 +165,7 @@
   - `ctx.db.delete(table, rowId)`
   - `ctx.db.clear(table)`
 - 插件表通常是私有表，真实表名由后端自动加插件前缀。
+- 用到数据库的插件必须先初始化表：在入口处理逻辑一开始（如 `handle` 开头或插件初始化阶段）调用 `ctx.db.createTable` 建好所有用到的表，再进行查询、插入等操作；建表是幂等的，可以每次运行都执行。
 - 查询推荐使用结构化条件，避免拼接复杂 `where` 字符串。
 - 表结构、展示列、分组说明要保持清晰，便于后台维护。
 
@@ -341,6 +343,7 @@
 - `user_config_schema` 是否能完整生成后台参数配置面板。
 - `select`、`boolean`、`number`、`textarea`、`password` 等字段类型是否和默认值匹配。
 - 若声明 `web_ui`，`entry` 文件是否存在，路径是否相对插件目录，面板标题和排序是否符合预期。
+- 若用到数据库，是否在入口逻辑开始时用 `ctx.db.createTable` 初始化了所有用到的表。
 - 若开发插件 Web 前端，是否使用 `/api/plugin-web/<pluginId>/<path>` 调用插件 API。
 - 若注册 `ctx.web` 路由，是否覆盖前端所需接口，并避免 Web API 事件误走聊天命令逻辑。
 - 若声明 `web_chat`，入口文案、快捷动作和触发命令是否与插件实际能力一致。

@@ -17,12 +17,17 @@
 
       <el-form class="settings-form" :model="form" label-width="120px" v-loading="loading">
         <section class="form-section">
-          <div class="section-title">Web UI 配置</div>
+          <div class="section-title">Web UI 配置<span class="section-meta">保存后生效；标注「立即生效」的项目点击后马上生效</span></div>
           <el-form-item label="用户名">
             <el-input v-model="form.admin_username" />
           </el-form-item>
           <el-form-item label="修改密码">
             <el-button type="primary" @click="showPasswordDialog">修改密码</el-button>
+            <span class="hint">立即生效</span>
+          </el-form-item>
+          <el-form-item label="登录会话">
+            <el-button type="danger" plain @click="handleLogoutAll">退出所有设备</el-button>
+            <span class="hint">立即生效</span>
           </el-form-item>
           <el-form-item label="安全访问入口">
             <el-switch v-model="form.access_code_enabled" />
@@ -39,6 +44,10 @@
             <el-input v-model.trim="form.public_base_url" clearable placeholder="例如：https://bot.example.com" />
             <span class="hint">用于生成本地图片、音频、视频和文件的临时公开链接，留空则直接交给适配器发送。</span>
           </el-form-item>
+          <el-form-item label="群聊自动 @">
+            <el-switch v-model="form.mention_group_replies" />
+            <span class="hint">{{ form.mention_group_replies ? '群聊回复时 @ 消息发送者' : '群聊回复时不自动 @ 消息发送者' }}</span>
+          </el-form-item>
           <el-form-item label="自动刷新">
             <el-switch v-model="form.auto_refresh" />
             <span class="hint">{{ form.auto_refresh ? '启用' : '禁用' }}</span>
@@ -50,13 +59,13 @@
         </section>
 
         <section class="form-section">
-          <div class="section-title">插件配置</div>
+          <div class="section-title">插件配置<span class="section-meta">保存后生效；自动加载在重启后生效</span></div>
           <el-form-item label="插件目录">
             <el-input v-model="form.plugin_dir" />
           </el-form-item>
           <el-form-item label="自动加载">
             <el-switch v-model="form.auto_load_plugins" />
-            <span class="hint">启动时自动加载所有插件</span>
+            <span class="hint">启动时自动加载所有插件，重启后生效</span>
           </el-form-item>
           <el-form-item label="脚本并发上限">
             <el-input-number v-model="form.script_task_concurrent_limit" :min="1" :max="100" controls-position="right" />
@@ -72,7 +81,7 @@
         </section>
 
         <section class="form-section">
-          <div class="section-title">更新配置</div>
+          <div class="section-title">更新配置<span class="section-meta">保存后生效</span></div>
           <el-form-item label="GitHub 下载代理">
             <el-input v-model.trim="form.github_proxy_url" clearable placeholder="例如：https://gh-proxy.com/，留空表示直连" />
             <span class="hint">用于检查更新和下载升级文件的代理前缀</span>
@@ -81,7 +90,7 @@
 
         <section class="form-section">
           <div class="section-header">
-            <div class="section-title">系统信息</div>
+            <div class="section-title">系统信息<span class="section-meta">检查更新与升级为即时操作，不需要保存</span></div>
             <div class="section-actions">
               <el-button size="small" :loading="checkingUpdate" @click="loadUpdateInfo">检查更新</el-button>
               <el-tooltip :content="upgradeButtonTip" placement="top">
@@ -174,9 +183,11 @@ import { InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getUpdateInfo, getUpdateStatus, startSystemUpgrade } from '@/api'
 import { useAuthStore } from '@/stores/auth'
+import { useUiSettingsStore } from '@/stores/uiSettings'
 import request from '@/utils/request'
 
 const authStore = useAuthStore()
+const uiSettingsStore = useUiSettingsStore()
 const loading = ref(false)
 const saving = ref(false)
 const checkingUpdate = ref(false)
@@ -205,6 +216,7 @@ const form = reactive({
   unregistered_prompt_limit: 10,
   github_proxy_url: '',
   public_base_url: '',
+  mention_group_replies: true,
   access_control: createAccessControl()
 })
 
@@ -288,6 +300,7 @@ const loadSettings = async () => {
   loading.value = true
   try {
     const data = await request.get('/settings')
+    uiSettingsStore.applySettings(data)
     Object.assign(form, {
       admin_username: data.admin_username,
       platform_admins: Array.isArray(data.platform_admins) ? data.platform_admins : [],
@@ -302,6 +315,7 @@ const loadSettings = async () => {
       unregistered_prompt_limit: Math.max(0, Number(data.unregistered_prompt_limit ?? 10)),
       github_proxy_url: data.github_proxy_url || '',
       public_base_url: data.public_base_url || '',
+      mention_group_replies: data.mention_group_replies !== false,
       access_control: normalizeAccessControl(data.access_control)
     })
   } finally {
@@ -403,10 +417,24 @@ const handleChangePassword = async () => {
       old_password: passwordForm.oldPassword,
       new_password: passwordForm.newPassword
     })
-    ElMessage.success('设置已保存')
+    ElMessage.success('密码已修改，请重新登录')
     passwordDialogVisible.value = false
     await authStore.logout()
   })
+}
+
+const handleLogoutAll = async () => {
+  try {
+    await ElMessageBox.confirm('退出后所有设备都需要重新登录，是否继续？', '退出所有设备', {
+      confirmButtonText: '退出所有设备',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await request.post('/logout-all')
+    await authStore.logout({ callApi: false })
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') throw error
+  }
 }
 
 const handleSave = async () => {
@@ -431,7 +459,12 @@ const handleSave = async () => {
       points_unit: form.points_unit,
       unregistered_prompt_limit: form.unregistered_prompt_limit,
       github_proxy_url: form.github_proxy_url,
-      public_base_url: form.public_base_url
+      public_base_url: form.public_base_url,
+      mention_group_replies: form.mention_group_replies
+    })
+    uiSettingsStore.applySettings({
+      auto_refresh: form.auto_refresh,
+      refresh_interval: form.refresh_interval
     })
     authStore.username = form.admin_username
     localStorage.setItem('username', form.admin_username)
@@ -563,7 +596,7 @@ function normalizeAccessControl(value) {
 .title-row { display: flex; align-items: center; gap: 6px; }
 .title { font-size: 18px; font-weight: 600; }
 .mobile-info-button { display: none; padding: 0; font-size: 16px; }
-.subtitle { margin-top: 6px; color: #909399; font-size: 13px; line-height: 1.5; }
+.subtitle { margin-top: 6px; color: var(--text-tertiary); font-size: 13px; line-height: 1.5; }
 
 .settings-form {
   flex: 1;
@@ -576,16 +609,24 @@ function normalizeAccessControl(value) {
 .form-section {
   padding: 14px 16px 6px;
   margin-bottom: 14px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-default);
   border-radius: 10px;
-  background: #fff;
+  background: var(--bg-surface);
 }
 
 .section-title {
   margin-bottom: 14px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-primary);
+}
+
+/* 标明本组配置何时生效：保存后 / 立即 / 重启后 */
+.section-meta {
+  margin-left: 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .section-header {
@@ -605,9 +646,9 @@ function normalizeAccessControl(value) {
   display: inline-flex;
 }
 
-.hint { margin-left: 10px; color: #999; }
+.hint { margin-left: 10px; color: var(--text-tertiary); }
 .access-code-hint { margin-left: 0; width: 100%; line-height: 1.6; }
-.access-code-hint code { color: #409eff; background: #ecf5ff; border-radius: 4px; padding: 2px 5px; }
+.access-code-hint code { color: var(--brand-700); background: var(--brand-50); border-radius: 4px; padding: 2px 5px; }
 
 .info-grid {
   display: grid;

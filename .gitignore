@@ -15,6 +15,7 @@ config.db
 plugins/
 backups/
 others/
+adapter.data
 
 # 缓存与依赖目录
 .gocache/
@@ -90,3 +91,6 @@ docs/*
 
 # 恢复 docs 根目录下的所有文件
 !docs/*.*
+
+# 忽略 docs 中文件名包含 plan 的文件
+docs/**/*plan*

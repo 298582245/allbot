@@ -21,50 +21,48 @@
 
       <div class="table-area desktop-table" v-loading="loading">
         <el-table :data="paginatedProfiles" border height="100%" empty-text="暂无运行环境">
-          <el-table-column prop="id" label="ID" width="150" />
-          <el-table-column prop="name" label="名称" min-width="150" />
-          <el-table-column label="运行时" width="100">
+          <el-table-column prop="id" label="ID" width="140" />
+          <el-table-column label="名称" min-width="170">
             <template #default="{ row }">
-              <el-tag>{{ runtimeLabel(row.runtime) }}</el-tag>
+              <div class="profile-name">{{ row.name || row.id }}<el-tag v-if="row.default" size="small" type="info" effect="plain" class="default-tag">默认</el-tag></div>
+              <div class="quiet-text">{{ profileMeta(row) }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="来源" width="110">
-            <template #default="{ row }">
-              <el-tag :type="row.source === 'managed' ? 'warning' : 'info'">{{ sourceLabel(row.source) }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="版本" width="130">
+          <el-table-column label="版本" width="120">
             <template #default="{ row }">{{ row.requested_version || row.version || '-' }}</template>
           </el-table-column>
-          <el-table-column prop="architecture" label="架构" width="110" />
-          <el-table-column prop="executable" label="解释器路径" min-width="260" show-overflow-tooltip />
-          <el-table-column label="初始化" width="210">
+          <el-table-column label="架构" width="100">
+            <template #default="{ row }">{{ row.architecture || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="解释器路径" min-width="240" show-overflow-tooltip>
+            <template #default="{ row }"><code class="path-text">{{ row.executable || '-' }}</code></template>
+          </el-table-column>
+          <el-table-column label="初始化" min-width="220">
             <template #default="{ row }">
               <div v-if="runningJobByProfile(row.id)" class="init-progress">
                 <div class="init-progress-text">{{ runningJobByProfile(row.id).message || '正在初始化' }}</div>
                 <el-progress :percentage="runningJobByProfile(row.id).progress || 1" :stroke-width="8" />
                 <div v-if="downloadProgressText(runningJobByProfile(row.id))" class="field-tip">{{ downloadProgressText(runningJobByProfile(row.id)) }}</div>
               </div>
-              <template v-else>
-                <el-tooltip v-if="statusById(row.id)?.error" :content="statusById(row.id).error" placement="top">
-                  <el-tag :type="initStatusType(row)">{{ initStatusLabel(row) }}</el-tag>
-                </el-tooltip>
-                <el-tag v-else :type="initStatusType(row)">{{ initStatusLabel(row) }}</el-tag>
-              </template>
+              <el-tooltip v-else-if="statusById(row.id)?.error" :content="statusById(row.id).error" placement="top">
+                <span class="status-cell has-error"><span class="status-dot is-danger"></span>{{ initStatusLabel(row) }}</span>
+              </el-tooltip>
+              <span v-else class="status-cell"><span class="status-dot" :class="{ 'is-success': initStatusType(row) === 'success' }"></span>{{ initStatusLabel(row) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="145">
+          <el-table-column label="状态" width="100">
             <template #default="{ row }">
-              <el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag>
-              <el-tag v-if="row.default" type="warning" class="default-tag">默认</el-tag>
+              <span class="status-cell"><span class="status-dot" :class="{ 'is-success': row.enabled }"></span>{{ row.enabled ? '启用' : '停用' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="320" fixed="right">
+          <el-table-column label="操作" width="290" fixed="right">
             <template #default="{ row, $index }">
-              <el-button size="small" type="primary" @click="openDialog(row, $index)">编辑</el-button>
-              <el-button size="small" type="warning" :loading="Boolean(runningJobByProfile(row.id))" :disabled="Boolean(runningJobByProfile(row.id))" @click="initializeProfile(row, false, shouldForceInitialize(row))">{{ initButtonLabel(row) }}</el-button>
-              <el-button size="small" type="success" :loading="testingId === row.id" @click="testProfile(row)">测试</el-button>
-              <el-button size="small" type="danger" @click="deleteProfile(row, $index)">删除</el-button>
+              <div class="row-actions">
+                <el-button size="small" @click="openDialog(row, $index)">编辑</el-button>
+                <el-button size="small" :loading="Boolean(runningJobByProfile(row.id))" :disabled="Boolean(runningJobByProfile(row.id))" @click="initializeProfile(row, false, shouldForceInitialize(row))">{{ initButtonLabel(row) }}</el-button>
+                <el-button size="small" :loading="testingId === row.id" @click="testProfile(row)">测试</el-button>
+                <el-button size="small" type="danger" plain @click="deleteProfile(row, $index)">删除</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -76,19 +74,15 @@
           <div class="mobile-card-header">
             <div class="mobile-title">
               <span>{{ row.name || row.id }}</span>
-              <el-tag size="small">{{ runtimeLabel(row.runtime) }}</el-tag>
+              <span class="status-cell"><span class="status-dot" :class="{ 'is-success': row.enabled }"></span>{{ row.enabled ? '启用' : '停用' }}</span>
             </div>
-            <div class="mobile-tags">
-              <el-tag size="small" :type="row.source === 'managed' ? 'warning' : 'info'">{{ sourceLabel(row.source) }}</el-tag>
-              <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag>
-              <el-tag v-if="row.default" size="small" type="warning">默认</el-tag>
-            </div>
+            <div class="quiet-text">{{ profileMeta(row) }}<template v-if="row.default"> · 默认</template></div>
           </div>
 
           <div class="mobile-meta-grid">
-            <div class="mobile-meta-item">
-              <span>ID</span>
-              <strong>{{ row.id }}</strong>
+            <div class="mobile-meta-item wide">
+              <span>解释器路径</span>
+              <strong class="path-text">{{ row.executable || '-' }}</strong>
             </div>
             <div class="mobile-meta-item">
               <span>版本</span>
@@ -98,13 +92,9 @@
               <span>架构</span>
               <strong>{{ row.architecture || '-' }}</strong>
             </div>
-            <div class="mobile-meta-item">
-              <span>初始化</span>
-              <strong>{{ runningJobByProfile(row.id) ? '初始化中' : initStatusLabel(row) }}</strong>
-            </div>
             <div class="mobile-meta-item wide">
-              <span>解释器路径</span>
-              <strong>{{ row.executable || '-' }}</strong>
+              <span>初始化</span>
+              <strong :class="{ 'has-error': statusById(row.id)?.error }">{{ runningJobByProfile(row.id) ? '初始化中' : initStatusLabel(row) }}</strong>
             </div>
           </div>
 
@@ -115,10 +105,10 @@
           </div>
 
           <div class="mobile-actions">
-            <el-button size="small" type="primary" @click="openDialog(row, index)">编辑</el-button>
-            <el-button size="small" type="warning" :loading="Boolean(runningJobByProfile(row.id))" :disabled="Boolean(runningJobByProfile(row.id))" @click="initializeProfile(row, false, shouldForceInitialize(row))">{{ initButtonLabel(row) }}</el-button>
-            <el-button size="small" type="success" :loading="testingId === row.id" @click="testProfile(row)">测试</el-button>
-            <el-button size="small" type="danger" @click="deleteProfile(row, index)">删除</el-button>
+            <el-button size="small" @click="openDialog(row, index)">编辑</el-button>
+            <el-button size="small" :loading="Boolean(runningJobByProfile(row.id))" :disabled="Boolean(runningJobByProfile(row.id))" @click="initializeProfile(row, false, shouldForceInitialize(row))">{{ initButtonLabel(row) }}</el-button>
+            <el-button size="small" :loading="testingId === row.id" @click="testProfile(row)">测试</el-button>
+            <el-button size="small" type="danger" plain @click="deleteProfile(row, index)">删除</el-button>
           </div>
         </div>
       </div>
@@ -642,6 +632,16 @@ function runtimeLabel(runtime) {
 
 function sourceLabel(source) {
   return source === 'managed' ? '自动下载' : '手动路径'
+}
+
+// 名称里已经写明语言时不再重复显示运行时
+function profileMeta(row) {
+  const name = String(row.name || '').toLowerCase()
+  const runtime = runtimeLabel(row.runtime)
+  const parts = []
+  if (!name.includes(runtime.split('.')[0].toLowerCase())) parts.push(runtime)
+  parts.push(sourceLabel(row.source))
+  return parts.join(' · ')
 }
 
 function statusById(profileId) {

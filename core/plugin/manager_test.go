@@ -831,6 +831,34 @@ func TestRunPluginScriptRecordsRuntimeProfileAndEnv(t *testing.T) {
 	}
 }
 
+func TestPluginProcessEnvironmentFiltersInheritedSecrets(t *testing.T) {
+	env := pluginProcessEnvironment(
+		[]string{
+			"PATH=/system/bin",
+			"HOME=/srv/allbot",
+			"AWS_SECRET_ACCESS_KEY=secret",
+			"ALLBOT_DB_PASSWORD=database-password",
+			"HTTP_PROXY=http://user:password@proxy.example",
+		},
+		[]string{"ALLBOT_RUNTIME_PROFILE=node18", "NODE_PATH=/plugin/node_modules", "API_TOKEN=plugin-token", "PATH=/runtime/bin"},
+	)
+	values := make(map[string]string, len(env))
+	for _, item := range env {
+		key, value, ok := strings.Cut(item, "=")
+		if ok {
+			values[key] = value
+		}
+	}
+	if values["HOME"] != "/srv/allbot" || values["PATH"] != "/runtime/bin" || values["API_TOKEN"] != "plugin-token" || values["ALLBOT_RUNTIME_PROFILE"] != "node18" || values["NODE_PATH"] != "/plugin/node_modules" {
+		t.Fatalf("unexpected plugin process environment: %#v", values)
+	}
+	for _, key := range []string{"AWS_SECRET_ACCESS_KEY", "ALLBOT_DB_PASSWORD", "HTTP_PROXY"} {
+		if _, ok := values[key]; ok {
+			t.Errorf("inherited sensitive environment variable %q was passed to plugin", key)
+		}
+	}
+}
+
 func TestRunPluginScriptReusesSameScriptTaskRecord(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node 不可用，跳过脚本执行测试")

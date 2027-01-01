@@ -7,6 +7,12 @@ export const createDeveloperApp = (data) => request({ url: '/developer-apps', me
 export const updateDeveloperApp = (id, data) => request({ url: `/developer-apps/${id}/permissions`, method: 'put', data })
 export const resetDeveloperAppSecret = (id) => request({ url: `/developer-apps/${id}/secret`, method: 'post' })
 export const deleteDeveloperApp = (id) => request({ url: `/developer-apps/${id}/delete`, method: 'delete' })
+export const getDeveloperLogs = (params) => request({ url: '/developer-app-logs', method: 'get', params })
+export const saveDeveloperLogSettings = (data) => request({ url: '/developer-app-logs/settings', method: 'put', data })
+export const clearDeveloperLogs = () => request({ url: '/developer-app-logs', method: 'delete', params: { all: true } })
+export const downloadDeveloperLogs = (params) => request({
+  url: '/developer-app-logs/download', method: 'get', params, responseType: 'blob', silent: true, timeout: 600000
+})
 
 const webChatRequest = async (path, options = {}) => {
   if (isDemoMode) return demoWebChatRequest(path, options)
@@ -576,6 +582,61 @@ export const setAdapterPinned = (adapterId, pinned) => {
     url: `/adapters/${adapterId}`,
     method: 'post',
     data: { action: pinned ? 'pin' : 'unpin' }
+  })
+}
+
+export const createAdapterDefinition = (manifest, code, runtimeProfile = '') => {
+  return request({
+    url: '/adapter-definitions',
+    method: 'post',
+    data: { manifest, code, runtime_profile: runtimeProfile }
+  })
+}
+
+export const importAdapterDefinition = (data) => request({
+  url: '/adapter-definitions/import',
+  method: 'post',
+  data,
+  timeout: 10 * 60 * 1000,
+  silent: true
+})
+
+export const saveAdapterDefinition = (platform, manifest, runtimeProfile = '') => request({
+  url: `/adapter-definitions/${encodeURIComponent(platform)}`,
+  method: 'put',
+  data: { manifest, runtime_profile: runtimeProfile }
+})
+
+export const reloadAdapterDefinition = (platform) => request({
+  url: `/adapter-definitions/${encodeURIComponent(platform)}`,
+  method: 'post',
+  data: { action: 'reload' }
+})
+
+export const setAdapterPlatformPinned = (platform, pinned) => request({
+  url: `/adapter-definitions/${encodeURIComponent(platform)}`,
+  method: 'post',
+  data: { action: pinned ? 'pin' : 'unpin' }
+})
+
+export const deleteAdapterDefinition = (platform) => request({
+  url: `/adapter-definitions/${encodeURIComponent(platform)}`,
+  method: 'delete'
+})
+
+export const getAdapterCode = (platform, params = {}) => {
+  return request({
+    url: `/adapter-code/${encodeURIComponent(platform)}`,
+    method: 'get',
+    params
+  })
+}
+
+export const saveAdapterCode = (platform, code, path = '', expectedSHA256 = '') => {
+  return request({
+    url: `/adapter-code/${encodeURIComponent(platform)}`,
+    method: 'put',
+    data: { code, path, expected_sha256: expectedSHA256 }
   })
 }
 

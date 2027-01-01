@@ -30,22 +30,27 @@
 
       <div class="filter-panel desktop-filter-panel">
         <el-input v-model="filters.keyword" clearable placeholder="搜索文件名、直链或类型" @keyup.enter="handleSearch" />
-        <el-select v-model="filters.content_type" clearable filterable placeholder="content_type">
-          <el-option v-for="type in contentTypeOptions" :key="type" :label="type" :value="type" />
+        <el-select v-model="filters.content_type" clearable filterable placeholder="图片类型">
+          <el-option v-for="type in contentTypeOptions" :key="type" :label="typeLabel(type)" :value="type" />
         </el-select>
-        <el-button type="primary" @click="handleSearch">查询</el-button>
+        <el-button type="primary" @click="handleSearch">搜索</el-button>
       </div>
 
       <div class="mobile-filter-panel">
         <el-input v-model="filters.keyword" clearable placeholder="搜索图片" @keyup.enter="handleSearch" />
-        <el-select v-model="filters.content_type" clearable filterable placeholder="content_type">
-          <el-option v-for="type in contentTypeOptions" :key="type" :label="type" :value="type" />
+        <el-select v-model="filters.content_type" clearable filterable placeholder="图片类型">
+          <el-option v-for="type in contentTypeOptions" :key="type" :label="typeLabel(type)" :value="type" />
         </el-select>
-        <el-button type="primary" @click="handleSearch">筛选</el-button>
+        <el-button type="primary" @click="handleSearch">搜索</el-button>
       </div>
 
       <div class="image-table-wrap desktop-image-table" v-loading="loading">
-        <el-table :data="images" row-key="id" border height="100%" empty-text="暂无图片">
+        <el-table :data="images" row-key="id" border height="100%">
+          <template #empty>
+            <el-empty :description="emptyText">
+              <el-button v-if="hasActiveFilters" @click="clearFilters">清除筛选</el-button>
+            </el-empty>
+          </template>
           <el-table-column label="预览" width="96">
             <template #default="{ row }">
               <el-image class="table-thumb" :src="imageUrl(row)" fit="cover" :preview-src-list="[imageUrl(row)]" preview-teleported />
@@ -54,8 +59,8 @@
           <el-table-column label="文件名" min-width="180" show-overflow-tooltip>
             <template #default="{ row }">{{ imageName(row) }}</template>
           </el-table-column>
-          <el-table-column prop="content_type" label="content_type" min-width="140" show-overflow-tooltip>
-            <template #default="{ row }"><el-tag effect="plain">{{ imageContentType(row) }}</el-tag></template>
+          <el-table-column label="类型" min-width="140" show-overflow-tooltip>
+            <template #default="{ row }"><span class="type-text">{{ imageContentType(row) }}</span></template>
           </el-table-column>
           <el-table-column label="大小" width="110">
             <template #default="{ row }">{{ formatSize(imageSize(row)) }}</template>
@@ -72,7 +77,7 @@
           <el-table-column label="操作" width="220" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="copyDirectUrl(row)">复制直链</el-button>
-              <el-button link type="success" @click="previewImage(row)">预览</el-button>
+              <el-button link @click="previewImage(row)">预览</el-button>
               <el-button link type="danger" :loading="deletingId === imageKey(row)" @click="deleteItem(row)">删除</el-button>
             </template>
           </el-table-column>
@@ -94,12 +99,14 @@
             </div>
           </div>
           <div class="mobile-image-actions">
-            <el-button size="small" type="primary" @click="copyDirectUrl(row)">复制</el-button>
-            <el-button size="small" type="success" @click="previewImage(row)">预览</el-button>
-            <el-button size="small" type="danger" :loading="deletingId === imageKey(row)" @click="deleteItem(row)">删除</el-button>
+            <el-button size="small" type="primary" @click="copyDirectUrl(row)">复制直链</el-button>
+            <el-button size="small" @click="previewImage(row)">预览</el-button>
+            <el-button size="small" plain type="danger" :loading="deletingId === imageKey(row)" @click="deleteItem(row)">删除</el-button>
           </div>
         </article>
-        <el-empty v-if="!loading && images.length === 0" description="暂无图片" />
+        <el-empty v-if="!loading && images.length === 0" :description="emptyText">
+          <el-button v-if="hasActiveFilters" @click="clearFilters">清除筛选</el-button>
+        </el-empty>
       </div>
 
       <StdPagination
@@ -111,20 +118,20 @@
     </el-card>
 
     <el-dialog v-model="settingsVisible" title="图床配置" width="560px" class="settings-dialog" :close-on-click-modal="false">
-      <el-form :model="settingsForm" label-width="130px">
-        <el-form-item label="storage_dir" required>
+      <el-form :model="settingsForm" label-width="190px">
+        <el-form-item label="存储目录（storage_dir）" required>
           <el-input v-model.trim="settingsForm.storage_dir" placeholder="例如：runtime/images" />
           <div class="field-tip">图片存储目录，留空会导致后端无法确定保存位置。</div>
         </el-form-item>
-        <el-form-item label="max_size" required>
+        <el-form-item label="单张大小上限（max_size）" required>
           <el-input-number v-model="settingsForm.max_size" :min="1" :step="1024 * 1024" style="width: 100%" />
           <div class="field-tip">单张图片最大字节数，例如 5242880 表示 5 MB。</div>
         </el-form-item>
-        <el-form-item label="allowed_types" required>
+        <el-form-item label="允许的类型（allowed_types）" required>
           <el-select v-model="settingsForm.allowed_types" multiple filterable allow-create default-first-option style="width: 100%" placeholder="选择或输入允许的 MIME 类型">
-            <el-option v-for="type in defaultAllowedTypes" :key="type" :label="type" :value="type" />
+            <el-option v-for="type in defaultAllowedTypes" :key="type" :label="typeLabel(type)" :value="type" />
           </el-select>
-          <div class="field-tip">只允许上传这些 content_type，可手动输入 image/webp 等类型。</div>
+          <div class="field-tip">只允许上传这些 MIME 类型，可手动输入 image/webp 等类型。</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -206,6 +213,21 @@ const loadSettings = async () => {
 const handleSearch = () => {
   currentPage.value = 1
   loadImages()
+}
+
+const hasActiveFilters = computed(() => Boolean(filters.keyword.trim() || filters.content_type))
+
+const emptyText = computed(() => (hasActiveFilters.value ? '没有符合筛选条件的图片' : '图床还是空的，上传第一张图片吧'))
+
+const clearFilters = () => {
+  filters.keyword = ''
+  filters.content_type = ''
+  handleSearch()
+}
+
+function typeLabel(type) {
+  const names = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/gif': 'GIF', 'image/webp': 'WebP', 'image/svg+xml': 'SVG', 'image/bmp': 'BMP', 'image/avif': 'AVIF' }
+  return `${names[type] || String(type).replace(/^image\//, '').toUpperCase()}（${type}）`
 }
 
 const handleUploadFile = async (file) => {
@@ -473,17 +495,18 @@ onMounted(async () => {
 .title-row { display: flex; align-items: center; gap: 6px; }
 .title { font-size: 18px; font-weight: 600; }
 .mobile-info-button { display: none; padding: 0; font-size: 16px; }
-.subtitle { margin-top: 6px; color: #909399; font-size: 13px; line-height: 1.5; }
+.subtitle { margin-top: 6px; color: var(--text-tertiary); font-size: 13px; line-height: 1.5; }
 .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .filter-panel { display: grid; grid-template-columns: minmax(0, 1fr) 220px auto; gap: 10px; margin-bottom: 12px; }
 .mobile-filter-panel { display: none; }
 .image-table-wrap { flex: 1; min-height: 0; }
-.table-thumb { width: 58px; height: 58px; border-radius: 8px; background: #f5f7fa; }
+.type-text { font-family: var(--font-mono); color: var(--text-secondary); }
+.table-thumb { width: 58px; height: 58px; border-radius: 8px; background: var(--bg-surface-hover); }
 .desktop-image-table code,
-.mobile-url { padding: 4px 8px; border-radius: 6px; color: #1d4ed8; background: #eff6ff; font-family: var(--font-mono); word-break: break-all; }
+.mobile-url { padding: 4px 8px; border-radius: 6px; color: var(--brand-700); background: var(--brand-50); font-family: var(--font-mono); word-break: break-all; }
 .mobile-image-grid { display: none; }
-.field-tip { margin-top: 6px; color: #909399; font-size: 12px; line-height: 1.5; }
-.preview-dialog :deep(.el-dialog__body) { text-align: center; background: #f8fafc; }
+.field-tip { margin-top: 6px; color: var(--text-tertiary); font-size: 12px; line-height: 1.5; }
+.preview-dialog :deep(.el-dialog__body) { text-align: center; background: var(--bg-base); }
 .preview-image { max-width: 100%; max-height: 66vh; border-radius: 8px; object-fit: contain; }
 @media (max-width: 768px) {
   .page-shell { height: calc(100dvh - 52px - 76px - 24px); overflow: hidden; }
@@ -503,18 +526,18 @@ onMounted(async () => {
   .mobile-filter-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; flex-shrink: 0; margin-bottom: 10px; }
   .mobile-filter-panel .el-button { width: 100%; margin-left: 0; }
   .mobile-image-grid { flex: 1 1 0; min-height: 0; display: grid; align-content: start; gap: 10px; overflow-y: auto; overflow-x: hidden; padding-bottom: 8px; }
-  .mobile-image-card { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid #ebeef5; border-radius: 12px; background: #fff; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05); }
-  .mobile-thumb { width: 92px; height: 92px; border-radius: 10px; background: #f5f7fa; }
+  .mobile-image-card { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
+  .mobile-thumb { width: 92px; height: 92px; border-radius: var(--radius-md); background: var(--bg-surface-hover); }
   .mobile-image-body { min-width: 0; display: grid; gap: 6px; }
-  .mobile-image-title { color: #303133; font-weight: 600; word-break: break-word; overflow-wrap: anywhere; }
+  .mobile-image-title { color: var(--text-primary); font-weight: 600; word-break: break-word; overflow-wrap: anywhere; }
   .mobile-image-meta { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
-  .mobile-image-meta span { color: #909399; flex-shrink: 0; }
-  .mobile-image-meta strong { min-width: 0; color: #303133; font-weight: 500; text-align: right; word-break: break-word; overflow-wrap: anywhere; }
+  .mobile-image-meta span { color: var(--text-tertiary); flex-shrink: 0; }
+  .mobile-image-meta strong { min-width: 0; color: var(--text-primary); font-weight: 500; text-align: right; word-break: break-word; overflow-wrap: anywhere; }
   .mobile-url-row { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; }
-  .mobile-url-label { color: #909399; flex-shrink: 0; }
-  .mobile-url { flex: 1; min-width: 0; display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.15s; }
-  .mobile-url:active { background: #dbeafe; }
-  .mobile-image-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 10px; border-top: 1px solid #f0f2f5; }
+  .mobile-url-label { color: var(--text-tertiary); flex-shrink: 0; }
+  .mobile-url { flex: 1; min-width: 0; display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background var(--transition-fast); }
+  .mobile-url:active { background: var(--brand-100); }
+  .mobile-image-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
   .mobile-image-actions .el-button { width: 100%; margin-left: 0; }
   .settings-dialog :deep(.el-dialog),
   .preview-dialog :deep(.el-dialog) { width: 94vw !important; }

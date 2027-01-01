@@ -302,6 +302,8 @@ func TestWaitPayAlipayBillOffsetsDuplicateAmount(t *testing.T) {
 }
 
 func TestWaitPayEpayCreatesOrderAndExpires(t *testing.T) {
+	var submittedSubject string
+	var submittedOrderNo string
 	providerServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/mapi.php" {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -309,7 +311,9 @@ func TestWaitPayEpayCreatesOrderAndExpires(t *testing.T) {
 		if err := r.ParseForm(); err != nil {
 			t.Fatal(err)
 		}
-		if r.PostForm.Get("out_trade_no") == "" || r.PostForm.Get("type") != "alipay" || r.PostForm.Get("notify_url") == "" || r.PostForm.Get("name") != "后台伪造标题" {
+		submittedOrderNo = r.PostForm.Get("out_trade_no")
+		submittedSubject = r.PostForm.Get("name")
+		if submittedOrderNo == "" || r.PostForm.Get("type") != "alipay" || r.PostForm.Get("notify_url") == "" {
 			t.Fatalf("unexpected form: %#v", r.PostForm)
 		}
 		_, _ = w.Write([]byte(`{"code":1,"trade_no":"TEPAY","payurl":"https://pay.example.com/pay","qrcode":"QR"}`))
@@ -323,7 +327,7 @@ func TestWaitPayEpayCreatesOrderAndExpires(t *testing.T) {
 	settings.Epay.APIURL = providerServer.URL + "/"
 	settings.Epay.ReturnURL = "https://app.example.com/api/open/payments/return/epay"
 	settings.QRCodeBaseURL = "https://qr.example.com/base"
-	settings.EpaySubmitSubject = "后台伪造标题"
+	settings.EpaySubmitSubject = "用户{{userId}}订单{{order}}：{{msg}}"
 	if err := db.SavePaymentSettings(settings); err != nil {
 		t.Fatal(err)
 	}
@@ -341,6 +345,9 @@ func TestWaitPayEpayCreatesOrderAndExpires(t *testing.T) {
 	}
 	if result.Status != "expired" || result.OrderNo == "" || result.ProviderOrderNo != "TEPAY" || result.PayURL == "" {
 		t.Fatalf("unexpected result: %#v", result)
+	}
+	if submittedOrderNo != result.OrderNo || submittedSubject != "用户union-epay订单"+result.OrderNo+"：第三方支付" {
+		t.Fatalf("unexpected submitted title: order=%q subject=%q", submittedOrderNo, submittedSubject)
 	}
 	if len(replies) != 2 || !strings.Contains(replies[0], "支付宝") || !strings.Contains(replies[1], "支付链接") || strings.Contains(replies[1], "二维码内容") || strings.Contains(replies[1], "QR") {
 		t.Fatalf("unexpected replies: %#v", replies)

@@ -8,6 +8,7 @@ const clone = (value) => {
 }
 
 const now = () => new Date().toISOString()
+const adapterFiles = new Map()
 
 const demoState = {
   plugins: [
@@ -89,11 +90,12 @@ const demoState = {
 }
 
 const platformList = [
-  { platform: 'qq', display_name: 'QQ', config_schema: [{ key: 'app_id', label: 'App ID', type: 'text' }, { key: 'app_secret', label: 'App Secret', type: 'password' }] },
-  { platform: 'qq_office', display_name: 'QQ 官方机器人', config_schema: [{ key: 'app_id', label: 'App ID', type: 'text' }, { key: 'callback_path', label: '回调路径', type: 'text' }] },
-  { platform: 'telegram', display_name: 'Telegram', config_schema: [{ key: 'token', label: 'Bot Token', type: 'password' }] },
-  { platform: 'feishu', display_name: '飞书', config_schema: [{ key: 'app_id', label: 'App ID', type: 'text' }] },
-  { platform: 'wechat_official', display_name: '微信公众号', config_schema: [{ key: 'app_id', label: 'App ID', type: 'text' }, { key: 'callback_path', label: '回调路径', type: 'text' }] }
+  { platform: 'qq', display_name: 'QQ', version: '1.0.0', runtime: 'Go', author: 'AllBot', custom: false, pinned: false, config_schema: [{ key: 'app_id', label: 'App ID', type: 'text' }, { key: 'app_secret', label: 'App Secret', type: 'password' }] },
+  { platform: 'qq_office', display_name: 'QQ 官方机器人', version: '1.0.0', runtime: 'Go', author: 'AllBot', custom: false, pinned: false, config_schema: [{ key: 'app_id', label: 'App ID', type: 'text' }, { key: 'callback_path', label: '回调路径', type: 'text' }] },
+  { platform: 'telegram', display_name: 'Telegram', version: '1.0.0', runtime: 'Go', author: 'AllBot', custom: false, pinned: false, config_schema: [{ key: 'token', label: 'Bot Token', type: 'password' }] },
+  { platform: 'feishu', display_name: '飞书', version: '1.0.0', runtime: 'Go', author: 'AllBot', custom: false, pinned: false, config_schema: [{ key: 'app_id', label: 'App ID', type: 'text' }] },
+  { platform: 'wechat_official', display_name: '微信公众号', version: '1.0.0', runtime: 'Go', author: 'AllBot', custom: false, pinned: false, config_schema: [{ key: 'app_id', label: 'App ID', type: 'text' }, { key: 'callback_path', label: '回调路径', type: 'text' }] },
+  { platform: 'demo_custom', display_name: '演示自定义适配器', version: '1.0.0', runtime: 'nodejs', author: 'AllBot Demo', custom: true, entry: 'main.js', pinned: true, description: '演示适配器定义管理操作', config_schema: [{ key: 'token', label: '访问令牌', type: 'password', required: true }], capabilities: { send_text: true, send_image: true, send_file: true }, declared_capabilities: [] }
 ]
 
 const webChatPlugins = demoState.plugins.map((plugin) => ({
@@ -203,6 +205,63 @@ function handleRequest(request) {
   if (path === '/statistics/message-total-trend') return trend()
   if (path === '/statistics/plugin-trigger-trend') return trend()
   if (path === '/adapter-platforms') return clone(platformList)
+  if (path === '/adapter-definitions/import' && method === 'post') {
+    let manifest = {}
+    try { manifest = JSON.parse(data.get('adapter_manifest') || '{}') } catch {}
+    const id = manifest.id || `demo-import-${Date.now()}`
+    if (!platformList.some((item) => item.platform === id)) {
+      platformList.push({ ...manifest, platform: id, display_name: manifest.name || id, custom: true, pinned: false, entry: manifest.entry || 'main.js', config_schema: manifest.config_schema || [], capabilities: { send_text: true, send_image: true, send_file: true }, declared_capabilities: manifest.capabilities || [] })
+    }
+    return { message: '适配器导入成功', id }
+  }
+  if (path === '/adapter-definitions' && method === 'post') {
+    const item = { ...data.manifest, runtime_profile: data.runtime_profile || '', platform: data.manifest.id, display_name: data.manifest.name, custom: true, pinned: false, entry: data.manifest.entry, config_schema: data.manifest.config_schema || [], capabilities: { send_text: true, send_image: true, send_file: true }, declared_capabilities: data.manifest.capabilities || [] }
+    platformList.push(item)
+    return { ok: true }
+  }
+  if (segments[0] === 'adapter-definitions' && segments.length === 2) {
+    const item = platformList.find((platform) => platform.platform === id)
+    if (!item || !item.custom) return { ok: false }
+    if (method === 'put') Object.assign(item, data.manifest, { runtime_profile: data.runtime_profile || '', display_name: data.manifest.name, capabilities: { send_text: true, send_image: true, send_file: true }, declared_capabilities: data.manifest.capabilities || [] })
+    if (method === 'delete') platformList.splice(platformList.indexOf(item), 1)
+    if (method === 'post') { if (data.action === 'pin') item.pinned = true; if (data.action === 'unpin') item.pinned = false }
+    return { ok: true }
+  }
+  if (segments[0] === 'adapter-code' && segments.length === 2) {
+    const adapter = platformList.find(item => item.platform === id && item.custom)
+    if (!adapter) throw new Error('自定义适配器不存在')
+    const entry = adapter.entry || 'main.js'
+    if (!adapterFiles.has(id)) adapterFiles.set(id, new Map([
+      [entry, entry.endsWith('.py') ? '# Demo adapter source\n' : '// Demo adapter source\n'],
+      ['adapter.json', JSON.stringify({ id, name: adapter.display_name, version: adapter.version, runtime: adapter.runtime, entry, protocol_version: '1', config_schema: adapter.config_schema || [], capabilities: adapter.declared_capabilities || [] }, null, 2)],
+      ['README.md', '# 演示自定义适配器\n']
+    ]))
+    const files = adapterFiles.get(id)
+    if (method === 'get' && params.get('tree') === '1') {
+      const tree = []
+      for (const path of files.keys()) {
+        let children = tree
+        const parts = path.split('/')
+        parts.forEach((name, index) => {
+          const nodePath = parts.slice(0, index + 1).join('/')
+          let node = children.find(item => item.path === nodePath)
+          if (!node) { node = { name, path: nodePath, type: index === parts.length - 1 ? 'file' : 'directory', children: [] }; children.push(node) }
+          children = node.children
+        })
+      }
+      return { entry, tree }
+    }
+    const path = (method === 'get' ? params.get('path') : data.path) || entry
+    if (!files.has(path)) throw new Error('文件不存在')
+    if (method === 'get') return { platform: id, filename: path, code: files.get(path), editable: true }
+    if (path === 'adapter.json') {
+      const manifest = JSON.parse(data.code)
+      if (manifest.id !== id) throw new Error('适配器 ID 不允许修改')
+      Object.assign(adapter, manifest, { display_name: manifest.name, declared_capabilities: manifest.capabilities || [] })
+    }
+    files.set(path, data.code)
+    return { ok: true, message: '文件已保存并重载' }
+  }
   if (path === '/adapters' && method === 'get') return clone(demoState.adapters)
   if (segments[0] === 'adapters' && segments.length === 2) {
     const row = findByID(demoState.adapters, id)
@@ -294,6 +353,7 @@ function handleRequest(request) {
   if (segments[0] === 'replies' && method === 'delete') { demoState.replies = demoState.replies.filter((item) => String(item.id) !== id); return { ok: true } }
   if (path === '/settings' && method === 'get') return { auto_load_plugins: true, access_enabled: false, access_code: '', ...clone(demoState.settings) }
   if (path === '/settings' && method === 'put') { Object.assign(demoState.settings, data); return clone(demoState.settings) }
+  if (path === '/logout-all' && method === 'post') return { message: '已退出所有设备' }
   if (path === '/payments/settings' && method === 'get') return clone(demoState.paymentSettings)
   if (path === '/payments/settings' && ['put', 'post'].includes(method)) { Object.assign(demoState.paymentSettings, data); return clone(demoState.paymentSettings) }
   if (path === '/payments/orders') return { items: [{ order_no: 'DEMO202610130001', provider: 'epay', status: 'paid', amount_cents: 990, points_amount: 99, created_at: now(), union_id: 'demo_user_001' }], total: 1 }

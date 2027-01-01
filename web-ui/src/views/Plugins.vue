@@ -5,7 +5,7 @@
         <div class="plugins-header page-header">
           <div>
             <div class="title-row">
-              <span class="title">插件列表</span>
+              <span class="title">插件管理</span>
               <el-button class="mobile-info-button" type="primary" link aria-label="查看插件管理说明" @click="showPageDescription">
                 <el-icon><InfoFilled /></el-icon>
               </el-button>
@@ -22,6 +22,9 @@
             />
             <el-button size="small" @click="openRecycleBinDialog">
               回收站
+            </el-button>
+            <el-button size="small" @click="openImportDialog">
+              导入插件
             </el-button>
             <el-button type="primary" size="small" @click="openCreateDialog">
               <el-icon><Plus /></el-icon>
@@ -40,23 +43,22 @@
           :key="plugin.id"
         >
           <div class="plugin-card-header">
+            <span class="plugin-name">{{ plugin.name }}</span>
+            <span class="plugin-status">
+              <span class="status-dot" :class="{ 'is-success': plugin.enabled }"></span>
+              {{ plugin.enabled ? '已启用' : '已禁用' }}
+            </span>
             <el-button
               class="plugin-pin-button"
               :class="{ pinned: plugin.pinned }"
-              :type="plugin.pinned ? 'warning' : 'info'"
               size="small"
-              text
+              :type="plugin.pinned ? 'primary' : 'default'"
+              plain
               @click="handlePinned(plugin)"
             >
-              {{ plugin.pinned ? '取消置顶' : '置顶' }}
+              <el-icon><Top /></el-icon>
+              {{ plugin.pinned ? '已置顶' : '置顶' }}
             </el-button>
-            <span class="plugin-name">{{ plugin.name }}</span>
-            <el-tag
-              :type="plugin.enabled ? 'success' : 'info'"
-              size="small"
-            >
-              {{ plugin.enabled ? '已启用' : '已禁用' }}
-            </el-tag>
           </div>
 
           <div class="plugin-card-body">
@@ -66,7 +68,7 @@
             </div>
             <div class="plugin-info-row">
               <span class="label">运行时：</span>
-              <el-tag size="small">{{ plugin.runtime }}</el-tag>
+              <span>{{ plugin.runtime }}</span>
               <span v-if="plugin.runtime_profile" class="runtime-profile-text">{{ plugin.runtime_profile }}</span>
             </div>
             <div class="plugin-info-row">
@@ -81,7 +83,7 @@
             </div>
             <div class="plugin-info-row">
               <span class="label">优先级：</span>
-              <el-tag size="small" type="warning">{{ plugin.priority ?? 0 }}</el-tag>
+              <span>{{ plugin.priority ?? 0 }}</span>
             </div>
             <div class="plugin-info-row">
               <span class="label">平台：</span>
@@ -347,7 +349,7 @@
                 <el-checkbox
                   v-for="option in pluginPlatformOptions"
                   :key="option.value"
-                  :label="option.value"
+                  :value="option.value"
                 >
                   {{ option.label }}
                 </el-checkbox>
@@ -499,7 +501,7 @@
                     <el-checkbox
                       v-for="option in pluginPlatformOptions"
                       :key="option.value"
-                      :label="option.value"
+                      :value="option.value"
                     >
                       {{ option.label }}
                     </el-checkbox>
@@ -801,7 +803,7 @@ defineOptions({ name: 'Plugins' })
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { InfoFilled, Plus } from '@element-plus/icons-vue'
+import { InfoFilled, Plus, Top } from '@element-plus/icons-vue'
 import { getAdapterPlatforms, getAdapters, getPlugins, controlPlugin, setPluginPinned, deletePlugin, getPluginRecycleBin, deletePluginBackup, getPluginTemplates, previewCreatePlugin, validateCreatePlugin, createPlugin, importPlugin, getRuntimeProfiles, getScriptEnvs } from '@/api'
 import request from '@/utils/request'
 import StdPagination from '@/components/StdPagination.vue'
@@ -1341,6 +1343,12 @@ const openCreateDialog = async () => {
   createDialogVisible.value = true
   updateCreatePreview()
   if (draft) ElMessage.info('已恢复上次未创建的本地草稿')
+}
+
+// 「导入插件」直接进入新建弹窗的导入模式，有现成插件时不必先猜入口
+const openImportDialog = async () => {
+  await openCreateDialog()
+  createMode.value = 'import'
 }
 
 const addCreateConfigField = () => {
@@ -2297,7 +2305,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   background: #fff;
-  transition: box-shadow 0.2s;
   min-height: 200px;
 }
 
@@ -2307,13 +2314,6 @@ onBeforeUnmount(() => {
 
 .plugin-pin-button {
   flex-shrink: 0;
-  min-width: 4em;
-  justify-content: flex-start;
-  padding: 0;
-}
-
-.plugin-card:hover {
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
 }
 
 .plugin-card-header {
@@ -2323,7 +2323,16 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-bottom: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.plugin-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .plugin-name {

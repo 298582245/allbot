@@ -124,6 +124,39 @@ func TestWebChatJSONResponsesUseUnifiedEnvelope(t *testing.T) {
 	assertUnifiedErrorBody(t, recorder, http.StatusNotFound)
 }
 
+func TestWebChatRejectsOversizedJSONBody(t *testing.T) {
+	server, _ := newWebChatTestServer(t, false)
+	body := `{"login":"` + strings.Repeat("x", webChatJSONRequestBodyLimit) + `"}`
+	request := httptest.NewRequest(http.MethodPost, "/api/open/web-chat/login", strings.NewReader(body))
+	response := httptest.NewRecorder()
+	server.handleWebChatAPI(response, request)
+	if response.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestWebChatRejectsOverlongLoginPassword(t *testing.T) {
+	server, _ := newWebChatTestServer(t, true)
+	request := jsonRequest("/api/open/web-chat/login", map[string]string{"login": "u@example.com", "password": strings.Repeat("x", 129)}, "")
+	response := httptest.NewRecorder()
+	server.handleWebChatAPI(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("overlong password status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestWebChatRejectsOverlongMessageBeforeSaving(t *testing.T) {
+	server, mailer := newWebChatTestServer(t, true)
+	cookie, csrf := registerWebChatTestUser(t, server, mailer)
+	request := jsonRequest("/api/open/web-chat/messages", map[string]string{"content": strings.Repeat("界", webChatMessageRuneLimit+1)}, csrf)
+	request.AddCookie(cookie)
+	response := httptest.NewRecorder()
+	server.handleWebChatAPI(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("overlong message status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
 func TestWebChatRegisterLoginAndMessages(t *testing.T) {
 	server, mailer := newWebChatTestServer(t, true)
 	rr := httptest.NewRecorder()

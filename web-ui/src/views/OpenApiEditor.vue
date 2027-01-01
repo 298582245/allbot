@@ -9,14 +9,13 @@
               返回
             </el-button>
             <div>
-              <span class="title">接口文件: {{ form.name || apiId }}</span>
+              <span class="title">编辑接口：{{ form.name || apiId }}</span>
               <div class="subtitle">编辑开放接口的单文件脚本，保存后通过 /api/open 路径调用。</div>
             </div>
           </div>
           <div class="header-actions">
-            <span class="current-file">{{ selectedFile }}</span>
             <el-button :loading="loading" @click="loadDetail">刷新</el-button>
-            <el-button type="primary" :loading="saving" @click="saveCode">保存文件</el-button>
+            <el-button type="primary" :loading="saving" @click="saveCode">保存</el-button>
           </div>
         </div>
       </template>
@@ -67,7 +66,7 @@
           <section class="code-panel">
             <div class="code-panel-header">
               <span>代码编辑器</span>
-              <el-tag size="small" effect="plain">{{ selectedFile }}</el-tag>
+              <code class="file-name">{{ selectedFile }}</code>
             </div>
             <div ref="editorContainer" class="code-editor-container"></div>
           </section>
@@ -340,18 +339,8 @@ onBeforeUnmount(destroyEditor)
 
 .subtitle {
   margin-top: 4px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 12px;
-}
-
-.current-file {
-  color: #606266;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-family: var(--font-mono);
 }
 
 .editor-layout {
@@ -365,8 +354,8 @@ onBeforeUnmount(destroyEditor)
   min-width: 0;
   overflow: auto;
   padding: 14px;
-  border-right: 1px solid #ebeef5;
-  background: #fafafa;
+  border-right: 1px solid var(--border-default);
+  background: var(--bg-base);
 }
 
 .file-panel-header {
@@ -398,7 +387,7 @@ onBeforeUnmount(destroyEditor)
 }
 
 .tree-node.muted {
-  color: #909399;
+  color: var(--text-tertiary);
 }
 
 .file-tip {
@@ -424,14 +413,24 @@ onBeforeUnmount(destroyEditor)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #606266;
+  gap: 8px;
+  color: var(--text-secondary);
   font-size: 13px;
+}
+
+.file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
 }
 
 .code-editor-container {
   height: 100%;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
@@ -453,6 +452,7 @@ onBeforeUnmount(destroyEditor)
   .card-header {
     align-items: flex-start;
     flex-direction: column;
+    gap: 10px;
   }
 
   .header-left,
@@ -461,14 +461,40 @@ onBeforeUnmount(destroyEditor)
     flex-wrap: wrap;
   }
 
+  .header-actions .el-button {
+    flex: 1 1 auto;
+    margin-left: 0;
+  }
+
+  .subtitle,
+  .file-panel :deep(.el-tree),
+  .file-tip {
+    display: none;
+  }
+
   .editor-layout {
     grid-template-columns: 1fr;
-    grid-template-rows: 220px 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .file-panel {
+    padding: 12px;
     border-right: none;
-    border-bottom: 1px solid #ebeef5;
+    border-bottom: 1px solid var(--border-default);
+  }
+
+  .file-panel-header {
+    margin-bottom: 8px;
+  }
+
+  .runtime-controls {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    margin-bottom: 0;
+  }
+
+  .editor-main {
+    padding: 12px;
   }
 }
 </style>

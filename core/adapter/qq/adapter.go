@@ -43,6 +43,7 @@ type QQAdapterConfig struct {
 
 // QQAdapter QQ 平台适配器，连接 OneBot 11 正向通用 WebSocket 服务。
 type QQAdapter struct {
+	remark             string
 	framework          string
 	serverURL          string
 	httpAPIURL         string
@@ -108,6 +109,9 @@ func NewQQAdapter(config QQAdapterConfig) *QQAdapter {
 func (a *QQAdapter) GetPlatform() string {
 	return "qq"
 }
+
+func (a *QQAdapter) SetRemark(remark string) { a.remark = strings.TrimSpace(remark) }
+func (a *QQAdapter) remarkTag() string       { return contract.RemarkTag(a.remark) }
 
 func (a *QQAdapter) IsHealthy() bool {
 	a.mu.Lock()
@@ -205,7 +209,7 @@ func (a *QQAdapter) Start() error {
 		return fmt.Errorf("%s OneBot 启动探测期间 WebSocket 已关闭", a.frameworkName())
 	default:
 	}
-	log.Printf("QQ Adapter 已连接 %s OneBot WebSocket: %s，自身账号: %s", a.frameworkName(), a.serverURL, selfID)
+	log.Printf("QQ Adapter 已连接 %s OneBot WebSocket: %s，自身账号: %s%s", a.frameworkName(), a.serverURL, selfID, a.remarkTag())
 	return nil
 }
 
@@ -246,7 +250,7 @@ func (a *QQAdapter) readLoop(conn *websocket.Conn) {
 			case <-a.closed:
 				return
 			default:
-				log.Printf("QQ Adapter 读取 %s OneBot 消息失败: %v", a.frameworkName(), err)
+				log.Printf("QQ Adapter 读取 %s OneBot 消息失败%s: %v", a.frameworkName(), a.remarkTag(), err)
 				_ = a.Stop()
 				return
 			}
@@ -258,7 +262,7 @@ func (a *QQAdapter) readLoop(conn *websocket.Conn) {
 func (a *QQAdapter) handleOneBotPayload(payload []byte) {
 	var event map[string]interface{}
 	if err := json.Unmarshal(payload, &event); err != nil {
-		log.Printf("QQ Adapter 解析 %s OneBot 消息失败: %v", a.frameworkName(), err)
+		log.Printf("QQ Adapter 解析 %s OneBot 消息失败%s: %v", a.frameworkName(), a.remarkTag(), err)
 		return
 	}
 	if echo := stringValue(event["echo"]); echo != "" {
@@ -272,7 +276,7 @@ func (a *QQAdapter) handleOneBotPayload(payload []byte) {
 	case a.eventQueue <- event:
 	case <-a.closed:
 	default:
-		log.Printf("QQ Adapter %s OneBot 消息队列已满，丢弃事件", a.frameworkName())
+		log.Printf("QQ Adapter %s OneBot 消息队列已满，丢弃事件%s", a.frameworkName(), a.remarkTag())
 	}
 }
 
@@ -300,7 +304,7 @@ func (a *QQAdapter) eventLoop() {
 func (a *QQAdapter) resolveAPIResponse(echo string, payload []byte) {
 	var response oneBotAPIResponse
 	if err := json.Unmarshal(payload, &response); err != nil {
-		log.Printf("QQ Adapter 解析 OneBot API 响应失败: %v", err)
+		log.Printf("QQ Adapter 解析 OneBot API 响应失败%s: %v", a.remarkTag(), err)
 		return
 	}
 	a.mu.Lock()
@@ -354,7 +358,7 @@ func (a *QQAdapter) handleMessageEvent(event map[string]interface{}) {
 	if a.isRecentSent(messageType, targetID, content) {
 		return
 	}
-	log.Printf("[接收][QQ][%s%s(%s)]：%s", userID, qqNicknameSuffix(nickname), chatInfo, content)
+	log.Printf("[接收][QQ]%s[%s%s(%s)]：%s", a.remarkTag(), userID, qqNicknameSuffix(nickname), chatInfo, content)
 	if a.messageHandler != nil {
 		a.messageHandler(msg)
 	}
@@ -371,12 +375,12 @@ func qqNicknameSuffix(nickname string) string {
 func (a *QQAdapter) SendMessage(target string, text string) error {
 	parts := contract.SplitTextMessagePreserveCQ(text, contract.DefaultTextMessageLimit)
 	if len(parts) > 1 {
-		log.Printf("[WARN][QQ][%s] 文本长度 %d 超过 %d，拆分为 %d 段发送", target, contract.TextRuneCount(text), contract.DefaultTextMessageLimit, len(parts))
+		log.Printf("[WARN][QQ]%s[%s] 文本长度 %d 超过 %d，拆分为 %d 段发送", a.remarkTag(), target, contract.TextRuneCount(text), contract.DefaultTextMessageLimit, len(parts))
 	}
 	for index, part := range parts {
 		if err := a.sendMessagePart(target, part); err != nil {
 			sendErr := fmt.Errorf("QQ 第 %d/%d 段发送失败: %w", index+1, len(parts), err)
-			log.Printf("[ERROR][QQ][%s]：%v", target, sendErr)
+			log.Printf("[ERROR][QQ]%s[%s]：%v", a.remarkTag(), target, sendErr)
 			return sendErr
 		}
 	}
@@ -400,7 +404,7 @@ func (a *QQAdapter) sendMessagePart(target string, text string) error {
 		return err
 	}
 	a.markRecentSent(messageType, targetID, text)
-	log.Printf("[INFO][发送][QQ][%s]：%s", target, text)
+	log.Printf("[INFO][发送][QQ]%s[%s]：%s", a.remarkTag(), target, text)
 	return nil
 }
 

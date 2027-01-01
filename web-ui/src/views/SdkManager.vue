@@ -207,23 +207,23 @@ onBeforeUnmount(destroyEditor)
 .title-row { display: flex; align-items: center; gap: 6px; }
 .title { font-size: 18px; font-weight: 600; }
 .mobile-info-button { display: none; padding: 0; font-size: 16px; }
-.subtitle { margin-top: 6px; color: #909399; font-size: 13px; line-height: 1.5; }
+.subtitle { margin-top: 6px; color: var(--text-tertiary); font-size: 13px; line-height: 1.5; }
 .header-actions { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.current-file { max-width: 360px; overflow: hidden; color: #606266; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.current-file { max-width: 360px; overflow: hidden; color: var(--text-secondary); font-family: var(--font-mono); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .sdk-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; }
-.sdk-sidebar { min-height: 0; border-right: 1px solid #ebeef5; padding-right: 12px; overflow: auto; }
+.sdk-sidebar { min-height: 0; border-right: 1px solid var(--border-default); padding-right: 12px; overflow: auto; }
 .sdk-menu { border-right: none; }
 .file-tree { margin-top: 12px; overflow-x: auto; }
 .tree-node { max-width: 100%; display: inline-flex; align-items: center; gap: 6px; }
 .tree-node span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tree-node.muted { color: #a8abb2; }
+.tree-node.muted { color: var(--text-tertiary); }
 .sdk-main { min-width: 0; min-height: 0; overflow: hidden; }
 .sdk-main :deep(.el-empty),
 .sdk-main :deep(.el-result) { height: 100%; display: flex; flex-direction: column; justify-content: center; }
-.code-editor-container { height: 100%; border: 1px solid #dcdfe6; border-radius: 4px; overflow: hidden; }
+.code-editor-container { height: 100%; border: 1px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; }
 .code-editor-container :deep(.cm-editor) { height: 100%; font-size: 14px; }
 .code-editor-container :deep(.cm-scroller) { overflow: auto; }
-.reference-content { height: 100%; overflow: auto; padding: 16px; margin: 0; white-space: pre-wrap; word-break: break-word; border-radius: 4px; background: #1f2937; color: #f9fafb; font-family: Consolas, Monaco, monospace; }
+.reference-content { height: 100%; overflow: auto; padding: 16px; margin: 0; white-space: pre-wrap; word-break: break-word; border-radius: var(--radius-sm); background: #1f2937; color: #f9fafb; font-family: var(--font-mono); }
 @media (max-width: 768px) {
   .sdk-manager-page {
     height: calc(100dvh - 52px - 76px - 24px);
@@ -266,19 +266,17 @@ onBeforeUnmount(destroyEditor)
 
   .header-actions {
     width: 100%;
-    align-items: stretch;
-    flex-direction: column;
-    gap: 8px;
+    align-items: center;
+    gap: 10px;
   }
 
   .current-file {
+    flex: 1 1 auto;
     max-width: 100%;
-    white-space: normal;
-    word-break: break-all;
   }
 
   .header-actions .el-button {
-    width: 100%;
+    flex-shrink: 0;
     margin-left: 0;
   }
 
@@ -290,13 +288,17 @@ onBeforeUnmount(destroyEditor)
   }
 
   .sdk-sidebar {
-    max-height: 236px;
+    max-height: 200px;
     border-right: none;
-    border-bottom: 1px solid #ebeef5;
+    border-bottom: 1px solid var(--border-default);
     padding-right: 0;
     padding-bottom: 10px;
     overflow-y: auto;
     overflow-x: hidden;
+  }
+
+  .sdk-menu {
+    display: flex;
   }
 
   .sdk-menu :deep(.el-menu-item) {
@@ -304,7 +306,7 @@ onBeforeUnmount(destroyEditor)
     min-height: 40px;
     padding: 0 12px !important;
     line-height: 1.4;
-    white-space: normal;
+    white-space: nowrap;
   }
 
   .file-tree {

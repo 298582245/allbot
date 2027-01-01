@@ -33,8 +33,8 @@
             <el-collapse-item v-for="group in groupedTables" :key="group.name" :title="`${group.name}（${group.tables.length}）`" :name="group.name">
               <el-menu :default-active="selectedTable" @select="selectTable">
                 <el-menu-item v-for="table in group.tables" :key="table.name" :index="table.name">
-                  <span>{{ table.view_name || table.name }}</span>
-                  <el-tag size="small" type="info">{{ table.count }}</el-tag>
+                  <span class="table-name" :title="table.view_name || table.name">{{ table.view_name || table.name }}</span>
+                  <el-tag class="table-count" size="small" type="info">{{ formatTableCount(table.count) }}</el-tag>
                 </el-menu-item>
               </el-menu>
             </el-collapse-item>
@@ -52,9 +52,16 @@
               <div v-if="selectedTable" class="row-actions">
                 <el-button type="primary" @click="openEditDialog()">新增行</el-button>
                 <el-button @click="exportData(selectedTable)">导出当前表</el-button>
-                <el-button @click="openRenameDialog">表改名</el-button>
-                <el-button type="warning" @click="clearTable">仅清空数据</el-button>
-                <el-button type="danger" @click="dropTable">删除整张表</el-button>
+                <el-dropdown trigger="click" @command="handleTableCommand">
+                  <el-button>更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="rename">表改名</el-dropdown-item>
+                      <el-dropdown-item command="clear">仅清空数据</el-dropdown-item>
+                      <el-dropdown-item command="drop" divided>删除整张表</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </div>
           </template>
@@ -62,7 +69,7 @@
           <div class="table-content-body">
             <el-empty v-if="!selectedTable" description="请选择左侧数据表" />
             <template v-else>
-              <el-input v-model="rowSearch" class="row-search" clearable placeholder="搜索表名、视图名称或表内数据" />
+              <el-input v-model="rowSearch" class="row-search" clearable placeholder="在当前表的数据中搜索" />
               <div class="table-scroll">
                 <el-table :data="rows" v-loading="loadingRows" border height="100%">
               <el-table-column fixed="left" prop="__rowid__" label="行ID" width="90" />
@@ -74,7 +81,7 @@
               <el-table-column fixed="right" label="操作" width="150">
                 <template #default="{ row }">
                   <el-button size="small" @click="openEditDialog(row)">编辑</el-button>
-                  <el-button size="small" type="danger" @click="deleteRow(row)">删除</el-button>
+                  <el-button size="small" plain type="danger" @click="deleteRow(row)">删除</el-button>
                 </template>
               </el-table-column>
                 </el-table>
@@ -97,7 +104,7 @@
               <el-option
                 v-for="table in group.tables"
                 :key="table.name"
-                :label="`${table.view_name || table.name}（${table.count}）`"
+                :label="`${table.view_name || table.name}（${formatTableCount(table.count)}）`"
                 :value="table.name"
               />
             </el-option-group>
@@ -113,14 +120,21 @@
             </div>
           </div>
 
+          <el-input v-if="selectedTable" v-model="rowSearch" class="row-search" clearable placeholder="在当前表的数据中搜索" />
           <div v-if="selectedTable" class="mobile-actions">
             <el-button type="primary" @click="openEditDialog()">新增行</el-button>
             <el-button @click="exportData(selectedTable)">导出当前表</el-button>
-            <el-button @click="openRenameDialog">表改名</el-button>
-            <el-button type="warning" @click="clearTable">清空数据</el-button>
-            <el-button type="danger" @click="dropTable">删除表</el-button>
+            <el-dropdown trigger="click" @command="handleTableCommand">
+              <el-button>更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="rename">表改名</el-dropdown-item>
+                  <el-dropdown-item command="clear">仅清空数据</el-dropdown-item>
+                  <el-dropdown-item command="drop" divided>删除整张表</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
-          <el-input v-if="selectedTable" v-model="rowSearch" class="row-search" clearable placeholder="搜索表名、视图名称或表内数据" />
 
           <el-empty v-if="!selectedTable" description="请选择数据表" />
           <div v-else v-loading="loadingRows" class="mobile-row-list">
@@ -130,7 +144,7 @@
                 <span>行 ID：{{ row.__rowid__ }}</span>
                 <div>
                   <el-button size="small" @click="openEditDialog(row)">编辑</el-button>
-                  <el-button size="small" type="danger" @click="deleteRow(row)">删除</el-button>
+                  <el-button size="small" plain type="danger" @click="deleteRow(row)">删除</el-button>
                 </div>
               </div>
               <div class="mobile-field-list">
@@ -147,7 +161,7 @@
               v-model:current-page="page"
               :page-size="pageSize"
               :total="total"
-              small
+              size="small"
               layout="prev, pager, next"
               @current-change="loadRows"
             />
@@ -197,7 +211,7 @@
 <script setup>
 defineOptions({ name: 'DataManager' })
 import { ref, computed, onMounted, watch } from 'vue'
-import { InfoFilled } from '@element-plus/icons-vue'
+import { ArrowDown, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/utils/request'
 
@@ -367,6 +381,12 @@ const dropTable = async () => {
   await loadTables()
 }
 
+const handleTableCommand = (command) => {
+  if (command === 'rename') return openRenameDialog()
+  if (command === 'clear') return clearTable()
+  if (command === 'drop') return dropTable()
+}
+
 const exportData = async (table = '') => {
   const response = await request.get('/data/export', { params: table ? { table } : {}, responseType: 'blob', transformResponse: [(data) => data] })
   const blob = new Blob([response], { type: 'application/json;charset=utf-8' })
@@ -406,6 +426,14 @@ const displayValue = (value) => {
   if (value === null || value === undefined) return ''
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
+}
+
+const formatTableCount = (value) => {
+  const count = Number(value) || 0
+  if (count < 1000) return String(count)
+  if (count < 10000) return `${(count / 1000).toFixed(1)}k`
+  if (count < 100000) return `${(count / 10000).toFixed(1)}w`
+  return '9w+'
 }
 
 const normalizeEditValue = (value) => {
@@ -470,7 +498,7 @@ onMounted(loadTables)
 
 .subtitle {
   margin-top: 6px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -550,6 +578,21 @@ onMounted(loadTables)
 .table-list :deep(.el-menu-item) {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.table-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-count {
+  flex: 0 0 auto;
 }
 
 .table-toolbar {
@@ -561,7 +604,7 @@ onMounted(loadTables)
 
 .muted {
   margin-left: 10px;
-  color: #909399;
+  color: var(--text-tertiary);
   font-size: 13px;
 }
 
@@ -659,7 +702,7 @@ onMounted(loadTables)
   .mobile-section-title {
     margin-bottom: 8px;
     font-weight: 600;
-    color: #303133;
+    color: var(--text-primary);
   }
 
   .mobile-selector-card,
@@ -681,19 +724,22 @@ onMounted(loadTables)
   }
 
   .mobile-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
     gap: 8px;
     margin-bottom: 12px;
   }
 
   .mobile-actions .el-button {
-    width: 100%;
+    width: auto;
     margin-left: 0;
   }
 
-  .mobile-actions .el-button:last-child {
-    grid-column: span 2;
+  .mobile-actions > .el-button {
+    flex: 1 1 auto;
+  }
+
+  .mobile-actions :deep(.el-dropdown) {
+    flex-shrink: 0;
   }
 
   .mobile-row-list {
@@ -704,9 +750,9 @@ onMounted(loadTables)
   }
 
   .mobile-row-card {
-    border: 1px solid #ebeef5;
-    border-radius: 10px;
-    background: #fff;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
     overflow: hidden;
   }
 
@@ -716,8 +762,8 @@ onMounted(loadTables)
     justify-content: space-between;
     gap: 8px;
     padding: 10px;
-    background: #f7f8fa;
-    color: #606266;
+    background: var(--bg-surface-hover);
+    color: var(--text-secondary);
     font-size: 13px;
   }
 
@@ -731,7 +777,7 @@ onMounted(loadTables)
 
   .mobile-field-item {
     padding: 8px 0;
-    border-bottom: 1px solid #f0f2f5;
+    border-bottom: 1px solid var(--border-subtle);
   }
 
   .mobile-field-item:last-child {
@@ -740,13 +786,13 @@ onMounted(loadTables)
 
   .mobile-field-name {
     margin-bottom: 4px;
-    color: #909399;
+    color: var(--text-tertiary);
     font-size: 12px;
     word-break: break-all;
   }
 
   .mobile-field-value {
-    color: #303133;
+    color: var(--text-primary);
     font-size: 13px;
     line-height: 1.5;
     white-space: pre-wrap;

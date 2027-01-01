@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -48,12 +49,14 @@ const (
 )
 
 type QQOfficeAdapter struct {
-	appID        string
-	clientSecret string
-	apiBaseURL   string
-	tokenURL     string
-	botType      string
-	httpClient   *http.Client
+	remark              string
+	appID               string
+	clientSecret        string
+	apiBaseURL          string
+	tokenURL            string
+	botType             string
+	httpClient          *http.Client
+	markdownImageClient *http.Client
 
 	messageHandler func(*types.Message)
 
@@ -108,20 +111,24 @@ func NewQQOfficeAdapter(appID, clientSecret, apiBaseURL, tokenURL string, botTyp
 		botType = "private"
 	}
 	return &QQOfficeAdapter{
-		appID:        strings.TrimSpace(appID),
-		clientSecret: strings.TrimSpace(clientSecret),
-		apiBaseURL:   strings.TrimRight(apiBaseURL, "/"),
-		tokenURL:     tokenURL,
-		botType:      botType,
-		httpClient:   &http.Client{Timeout: 15 * time.Second},
-		stopChan:     make(chan struct{}),
-		replySeqs:    make(map[string]qqOfficeReplySeq),
+		appID:               strings.TrimSpace(appID),
+		clientSecret:        strings.TrimSpace(clientSecret),
+		apiBaseURL:          strings.TrimRight(apiBaseURL, "/"),
+		tokenURL:            tokenURL,
+		botType:             botType,
+		httpClient:          &http.Client{Timeout: 15 * time.Second},
+		markdownImageClient: newQQOfficeMarkdownImageClient(),
+		stopChan:            make(chan struct{}),
+		replySeqs:           make(map[string]qqOfficeReplySeq),
 	}
 }
 
 func (a *QQOfficeAdapter) GetPlatform() string {
 	return qqOfficePlatform
 }
+
+func (a *QQOfficeAdapter) SetRemark(remark string) { a.remark = strings.TrimSpace(remark) }
+func (a *QQOfficeAdapter) remarkTag() string       { return contract.RemarkTag(a.remark) }
 
 func (a *QQOfficeAdapter) IsHealthy() bool {
 	select {
@@ -214,7 +221,7 @@ func (a *QQOfficeAdapter) Start() error {
 	}
 	a.running.Store(true)
 	go a.gatewayLoop()
-	log.Printf("QQ 官方机器人 Adapter 已启动")
+	log.Printf("QQ 官方机器人 Adapter 已启动%s", a.remarkTag())
 	return nil
 }
 
@@ -224,7 +231,7 @@ func (a *QQOfficeAdapter) Stop() error {
 		close(a.stopChan)
 	})
 	a.closeCurrentConn()
-	log.Printf("QQ 官方机器人 Adapter 已停止")
+	log.Printf("QQ 官方机器人 Adapter 已停止%s", a.remarkTag())
 	return nil
 }
 
@@ -243,7 +250,7 @@ func (a *QQOfficeAdapter) SendMessageWithSequence(target string, text string, se
 func (a *QQOfficeAdapter) sendTextMessage(target string, text string, sequence int) error {
 	parts := contract.SplitTextMessage(text, contract.DefaultTextMessageLimit)
 	if len(parts) > 1 {
-		log.Printf("[WARN][QQ官方][%s] 文本长度 %d 超过 %d，拆分为 %d 段发送", target, contract.TextRuneCount(text), contract.DefaultTextMessageLimit, len(parts))
+		log.Printf("[WARN][QQ官方]%s[%s] 文本长度 %d 超过 %d，拆分为 %d 段发送", a.remarkTag(), target, contract.TextRuneCount(text), contract.DefaultTextMessageLimit, len(parts))
 	}
 	for index, part := range parts {
 		partSequence := sequence
@@ -252,7 +259,7 @@ func (a *QQOfficeAdapter) sendTextMessage(target string, text string, sequence i
 		}
 		if err := a.sendMessagePart(target, part, partSequence); err != nil {
 			sendErr := fmt.Errorf("QQ 官方第 %d/%d 段发送失败: %w", index+1, len(parts), err)
-			log.Printf("[ERROR][QQ官方][%s]：%v", target, sendErr)
+			log.Printf("[ERROR][QQ官方]%s[%s]：%v", a.remarkTag(), target, sendErr)
 			return sendErr
 		}
 	}
@@ -292,7 +299,7 @@ func (a *QQOfficeAdapter) sendMessagePart(target string, text string, sequence i
 	if err := a.callAPIWithPassiveFallback(path, body, targetInfo); err != nil {
 		return err
 	}
-	log.Printf("[INFO][发送][QQ官方][%s]：%s", target, text)
+	log.Printf("[INFO][发送][QQ官方]%s[%s]：%s", a.remarkTag(), target, text)
 	return nil
 }
 
@@ -330,7 +337,7 @@ func (a *QQOfficeAdapter) SendButtons(target string, text string, buttons [][]ty
 	default:
 		return fmt.Errorf("QQ 官方按钮目标类型无效: %s", targetInfo.kind)
 	}
-	log.Printf("[发送][QQ官方][%s]：[Buttons] %s", target, text)
+	log.Printf("[发送][QQ官方]%s[%s]：[Buttons] %s", a.remarkTag(), target, text)
 	return a.callAPIWithPassiveFallback(path, body, targetInfo)
 }
 
@@ -414,6 +421,11 @@ func (a *QQOfficeAdapter) sendMarkdownMessage(target string, markdown string, se
 		}
 		return a.sendTextMessage(target, markdown, sequence)
 	}
+	if !splitAsText {
+		markdown = addQQOfficeMarkdownImageDimensions(markdown, func(imageURL string) (int, int, error) {
+			return fetchQQOfficeMarkdownImageDimensions(a.markdownImageClient, imageURL)
+		})
+	}
 	if splitAsText {
 		markdown = escapeQQOfficePlainTextMarkdown(markdown)
 	}
@@ -432,7 +444,7 @@ func (a *QQOfficeAdapter) sendMarkdownMessage(target string, markdown string, se
 		parts = contract.SplitTextMessage(markdown, splitLimit)
 	}
 	if len(parts) > 1 {
-		log.Printf("[WARN][QQ官方][%s] Markdown 长度 %d 超过 %d，拆分为 %d 段发送", target, contract.TextRuneCount(markdown), splitLimit, len(parts))
+		log.Printf("[WARN][QQ官方]%s[%s] Markdown 长度 %d 超过 %d，拆分为 %d 段发送", a.remarkTag(), target, contract.TextRuneCount(markdown), splitLimit, len(parts))
 	}
 	for index, part := range parts {
 		content := part
@@ -467,7 +479,7 @@ func (a *QQOfficeAdapter) sendMarkdownMessage(target string, markdown string, se
 		if err := a.callAPIWithPassiveFallback(path, body, targetInfo); err != nil {
 			return fmt.Errorf("QQ 官方 Markdown 第 %d/%d 段发送失败: %w", index+1, len(parts), err)
 		}
-		log.Printf("[发送][QQ官方][%s]：[Markdown] %s", target, content)
+		log.Printf("[发送][QQ官方]%s[%s]：[Markdown] %s", a.remarkTag(), target, content)
 	}
 	return nil
 }
@@ -548,7 +560,7 @@ func (a *QQOfficeAdapter) sendMedia(target string, mediaURL string, fileType int
 	default:
 		return fmt.Errorf("QQ 官方图片目标类型无效: %s", targetInfo.kind)
 	}
-	log.Printf("[发送][QQ官方][%s]：[%s] %s", target, mediaName, mediaURL)
+	log.Printf("[发送][QQ官方]%s[%s]：[%s] %s", a.remarkTag(), target, mediaName, mediaURL)
 	return a.callAPIWithPassiveFallback(path, body, targetInfo)
 }
 
@@ -723,7 +735,7 @@ func (a *QQOfficeAdapter) callAPIWithPassiveFallback(path string, body map[strin
 	}
 	delete(body, "msg_id")
 	delete(body, "msg_seq")
-	log.Printf("[WARN][QQ官方] 被动回复超过限制，改用主动消息重发: target=%s_%s err=%v", target.kind, target.id, err)
+	log.Printf("[WARN][QQ官方]%s 被动回复超过限制，改用主动消息重发: target=%s_%s err=%v", a.remarkTag(), target.kind, target.id, err)
 	return a.callAPI(http.MethodPost, path, body, nil)
 }
 
@@ -796,9 +808,9 @@ func (a *QQOfficeAdapter) gatewayLoop() {
 			}
 			failureCount++
 			if failureCount == 1 {
-				log.Printf("[WARN][QQ官方] Gateway 异常: %v", err)
+				log.Printf("[WARN][QQ官方]%s Gateway 异常: %v", a.remarkTag(), err)
 			} else if failureCount%10 == 0 {
-				log.Printf("[WARN][QQ官方] Gateway 持续异常 %d 次，最近一次: %v", failureCount, err)
+				log.Printf("[WARN][QQ官方]%s Gateway 持续异常 %d 次，最近一次: %v", a.remarkTag(), failureCount, err)
 			}
 			if !a.waitBeforeRetry(qqOfficeRetryDelay(failureCount)) {
 				return
@@ -807,7 +819,7 @@ func (a *QQOfficeAdapter) gatewayLoop() {
 		}
 
 		if failureCount > 0 {
-			log.Printf("[INFO][QQ官方] Gateway 连接已恢复，之前连续异常 %d 次", failureCount)
+			log.Printf("[INFO][QQ官方]%s Gateway 连接已恢复，之前连续异常 %d 次", a.remarkTag(), failureCount)
 			failureCount = 0
 		}
 	}
@@ -845,7 +857,7 @@ func (a *QQOfficeAdapter) connectAndReadGateway() error {
 	if err := a.sendIdentify(); err != nil {
 		return fmt.Errorf("发送 Identify 失败: %w", err)
 	}
-	log.Printf("[INFO][QQ官方] Gateway 已连接，已订阅频道/DMS/C2C/群聊/群成员/群事件")
+	log.Printf("[INFO][QQ官方]%s Gateway 已连接，已订阅频道/DMS/C2C/群聊/群成员/群事件", a.remarkTag())
 
 	heartbeatDone := make(chan struct{})
 	defer close(heartbeatDone)
@@ -889,7 +901,7 @@ func (a *QQOfficeAdapter) heartbeatLoop(interval time.Duration, done <-chan stru
 			return
 		case <-ticker.C:
 			if err := a.sendGatewayPayload(1, atomic.LoadInt64(&a.lastSeq)); err != nil {
-				log.Printf("[WARN][QQ官方] Heartbeat 发送失败: %v", err)
+				log.Printf("[WARN][QQ官方]%s Heartbeat 发送失败: %v", a.remarkTag(), err)
 				return
 			}
 		}
@@ -910,20 +922,20 @@ func (a *QQOfficeAdapter) readGatewayLoop(reader *bufio.Reader) error {
 			var data map[string]interface{}
 			if len(payload.D) > 0 {
 				if err := json.Unmarshal(payload.D, &data); err != nil {
-					log.Printf("[WARN][QQ官方] Dispatch 解析失败: %v", err)
+					log.Printf("[WARN][QQ官方]%s Dispatch 解析失败: %v", a.remarkTag(), err)
 					continue
 				}
 			}
 			a.handleDispatch(payload.T, data)
 		case 7:
-			log.Printf("[WARN][QQ官方] Gateway 要求重连")
+			log.Printf("[WARN][QQ官方]%s Gateway 要求重连", a.remarkTag())
 			return fmt.Errorf("Gateway 要求重连")
 		case 9:
-			log.Printf("[WARN][QQ官方] Gateway 会话无效: %s", qqOfficePayloadSummary(payload.D))
+			log.Printf("[WARN][QQ官方]%s Gateway 会话无效: %s", a.remarkTag(), qqOfficePayloadSummary(payload.D))
 			return fmt.Errorf("Gateway 会话无效")
 		case 10, 11:
 		default:
-			log.Printf("[INFO][QQ官方] Gateway 忽略 op=%d", payload.Op)
+			log.Printf("[INFO][QQ官方]%s Gateway 忽略 op=%d", a.remarkTag(), payload.Op)
 		}
 	}
 }
@@ -952,7 +964,7 @@ func (a *QQOfficeAdapter) readGatewayPayload(reader *bufio.Reader) (qqOfficeGate
 func (a *QQOfficeAdapter) handleDispatch(eventType string, data map[string]interface{}) {
 	switch eventType {
 	case "READY":
-		log.Printf("[INFO][QQ官方] Gateway READY: session_id=%s", stringValue(data["session_id"]))
+		log.Printf("[INFO][QQ官方]%s Gateway READY: session_id=%s", a.remarkTag(), stringValue(data["session_id"]))
 	case "DIRECT_MESSAGE_CREATE":
 		a.handleDirectMessage(data)
 	case "C2C_MESSAGE_CREATE":
@@ -967,7 +979,7 @@ func (a *QQOfficeAdapter) handleDispatch(eventType string, data map[string]inter
 		a.handleInteractionCreate(data)
 	default:
 		if eventType != "" {
-			log.Printf("[INFO][QQ官方] Gateway 收到未处理事件: %s", eventType)
+			log.Printf("[INFO][QQ官方]%s Gateway 收到未处理事件: %s", a.remarkTag(), eventType)
 		}
 	}
 }
@@ -1149,7 +1161,7 @@ func qqOfficeMediaName(data map[string]interface{}, mediaURL string) string {
 func (a *QQOfficeAdapter) handleDirectMessage(data map[string]interface{}) {
 	content, medias, mediaOnly := qqOfficeMessageContent(data)
 	if content == "" {
-		log.Printf("[INFO][QQ官方] 忽略空 DMS 消息: id=%s guild=%s", stringValue(data["id"]), stringValue(data["guild_id"]))
+		log.Printf("[INFO][QQ官方]%s 忽略空 DMS 消息: id=%s guild=%s", a.remarkTag(), stringValue(data["id"]), stringValue(data["guild_id"]))
 		return
 	}
 	messageID := stringValue(data["id"])
@@ -1181,14 +1193,14 @@ func (a *QQOfficeAdapter) handleDirectMessage(data map[string]interface{}) {
 		},
 	}
 	a.setQQOfficeBotMetadata(msg.Metadata, authorBot, userID)
-	log.Printf("[接收][QQ官方][%s%s(DMS %s)]：%s", userID, qqOfficeNicknameSuffix(authorName), guildID, content)
+	log.Printf("[接收][QQ官方]%s[%s%s(DMS %s)]：%s", a.remarkTag(), userID, qqOfficeNicknameSuffix(authorName), guildID, content)
 	a.dispatchMessage(msg)
 }
 
 func (a *QQOfficeAdapter) handleC2CMessage(data map[string]interface{}) {
 	content, medias, mediaOnly := qqOfficeMessageContent(data)
 	if content == "" {
-		log.Printf("[INFO][QQ官方] 忽略空 C2C 消息: id=%s", stringValue(data["id"]))
+		log.Printf("[INFO][QQ官方]%s 忽略空 C2C 消息: id=%s", a.remarkTag(), stringValue(data["id"]))
 		return
 	}
 	messageID := stringValue(data["id"])
@@ -1200,7 +1212,7 @@ func (a *QQOfficeAdapter) handleC2CMessage(data map[string]interface{}) {
 		userOpenID = stringValue(author["id"])
 	}
 	if userOpenID == "" {
-		log.Printf("[WARN][QQ官方] 忽略缺少 user_openid 的 C2C 消息: id=%s", messageID)
+		log.Printf("[WARN][QQ官方]%s 忽略缺少 user_openid 的 C2C 消息: id=%s", a.remarkTag(), messageID)
 		return
 	}
 
@@ -1220,7 +1232,7 @@ func (a *QQOfficeAdapter) handleC2CMessage(data map[string]interface{}) {
 		},
 	}
 	a.setQQOfficeBotMetadata(msg.Metadata, authorBot, userOpenID)
-	log.Printf("[接收][QQ官方][%s%s(C2C)]：%s", userOpenID, qqOfficeNicknameSuffix(authorName), content)
+	log.Printf("[接收][QQ官方]%s[%s%s(C2C)]：%s", a.remarkTag(), userOpenID, qqOfficeNicknameSuffix(authorName), content)
 	a.dispatchMessage(msg)
 }
 
@@ -1231,13 +1243,13 @@ func (a *QQOfficeAdapter) handleGroupAtMessage(data map[string]interface{}) {
 func (a *QQOfficeAdapter) handleGroupMessage(eventType string, data map[string]interface{}) {
 	content, medias, mediaOnly := qqOfficeMessageContent(data)
 	if content == "" {
-		log.Printf("[INFO][QQ官方] 忽略空群聊消息: id=%s group=%s", stringValue(data["id"]), stringValue(data["group_openid"]))
+		log.Printf("[INFO][QQ官方]%s 忽略空群聊消息: id=%s group=%s", a.remarkTag(), stringValue(data["id"]), stringValue(data["group_openid"]))
 		return
 	}
 	messageID := stringValue(data["id"])
 	groupOpenID := stringValue(data["group_openid"])
 	if groupOpenID == "" {
-		log.Printf("[WARN][QQ官方] 忽略缺少 group_openid 的群聊消息: id=%s", messageID)
+		log.Printf("[WARN][QQ官方]%s 忽略缺少 group_openid 的群聊消息: id=%s", a.remarkTag(), messageID)
 		return
 	}
 	author, _ := data["author"].(map[string]interface{})
@@ -1250,7 +1262,7 @@ func (a *QQOfficeAdapter) handleGroupMessage(eventType string, data map[string]i
 		memberOpenID = stringValue(author["id"])
 	}
 	if memberOpenID == "" {
-		log.Printf("[WARN][QQ官方] 忽略缺少 member_openid 的群聊消息: id=%s group=%s", messageID, groupOpenID)
+		log.Printf("[WARN][QQ官方]%s 忽略缺少 member_openid 的群聊消息: id=%s group=%s", a.remarkTag(), messageID, groupOpenID)
 		return
 	}
 
@@ -1274,7 +1286,7 @@ func (a *QQOfficeAdapter) handleGroupMessage(eventType string, data map[string]i
 		},
 	}
 	a.setQQOfficeBotMetadata(msg.Metadata, qqOfficeAuthorIsBot(author), memberOpenID)
-	log.Printf("[接收][QQ官方][%s%s(群 %s)]：%s", memberOpenID, qqOfficeNicknameSuffix(authorName), groupOpenID, content)
+	log.Printf("[接收][QQ官方]%s[%s%s(群 %s)]：%s", a.remarkTag(), memberOpenID, qqOfficeNicknameSuffix(authorName), groupOpenID, content)
 	a.dispatchMessage(msg)
 }
 
@@ -1316,7 +1328,7 @@ func (a *QQOfficeAdapter) handleChannelMessage(eventType string, data map[string
 		},
 	}
 	a.setQQOfficeBotMetadata(msg.Metadata, authorBot, userID)
-	log.Printf("[接收][QQ官方][%s%s(频道 %s)]：%s", userID, qqOfficeNicknameSuffix(authorName), channelID, content)
+	log.Printf("[接收][QQ官方]%s[%s%s(频道 %s)]：%s", a.remarkTag(), userID, qqOfficeNicknameSuffix(authorName), channelID, content)
 	a.dispatchMessage(msg)
 }
 
@@ -1358,11 +1370,11 @@ func (a *QQOfficeAdapter) setQQOfficeBotMetadata(metadata map[string]string, isB
 func (a *QQOfficeAdapter) handleInteractionCreate(data map[string]interface{}) {
 	eventID := stringValue(data["id"])
 	if err := a.ackInteraction(eventID); err != nil {
-		log.Printf("[WARN][QQ官方] 按钮交互 ACK 失败: id=%s err=%v", eventID, err)
+		log.Printf("[WARN][QQ官方]%s 按钮交互 ACK 失败: id=%s err=%v", a.remarkTag(), eventID, err)
 	}
 	content := qqOfficeInteractionData(data)
 	if strings.TrimSpace(content) == "" {
-		log.Printf("[INFO][QQ官方] 忽略空按钮交互: id=%s summary=%s", eventID, qqOfficeMapSummary(data))
+		log.Printf("[INFO][QQ官方]%s 忽略空按钮交互: id=%s summary=%s", a.remarkTag(), eventID, qqOfficeMapSummary(data))
 		return
 	}
 	groupOpenID := stringValue(data["group_openid"])
@@ -1371,7 +1383,7 @@ func (a *QQOfficeAdapter) handleInteractionCreate(data map[string]interface{}) {
 	}
 	userID := qqOfficeInteractionUserID(data)
 	if userID == "" {
-		log.Printf("[WARN][QQ官方] 忽略缺少用户标识的按钮交互: id=%s summary=%s", eventID, qqOfficeMapSummary(data))
+		log.Printf("[WARN][QQ官方]%s 忽略缺少用户标识的按钮交互: id=%s summary=%s", a.remarkTag(), eventID, qqOfficeMapSummary(data))
 		return
 	}
 	metadata := map[string]string{
@@ -1394,7 +1406,7 @@ func (a *QQOfficeAdapter) handleInteractionCreate(data map[string]interface{}) {
 		Content:  strings.TrimSpace(content),
 		Metadata: metadata,
 	}
-	log.Printf("[交互][QQ官方][%s(按钮 %s)]：%s", userID, groupOpenID, msg.Content)
+	log.Printf("[交互][QQ官方]%s[%s(按钮 %s)]：%s", a.remarkTag(), userID, groupOpenID, msg.Content)
 	a.dispatchMessage(msg)
 }
 
@@ -1496,7 +1508,7 @@ func (a *QQOfficeAdapter) handleQQOfficeEvent(eventType string, data map[string]
 		Content:  eventType,
 		Metadata: metadata,
 	}
-	log.Printf("[事件][QQ官方][%s][群 %s][用户 %s]", eventType, groupOpenID, userID)
+	log.Printf("[事件][QQ官方]%s[%s][群 %s][用户 %s]", a.remarkTag(), eventType, groupOpenID, userID)
 	a.dispatchMessage(msg)
 }
 
@@ -1761,32 +1773,45 @@ func qqOfficeGroupAtContent(target qqOfficeMessageTarget, content string) string
 	return fmt.Sprintf("<@%s>\n%s", strings.TrimSpace(target.atUser), content)
 }
 
+var qqOfficePlainTextURLRegexp = regexp.MustCompile(`(?i)(?:https?://|www\.)[^\s<>\[\]"']+`)
+
+var qqOfficePlainTextMarkdownEscaper = strings.NewReplacer(
+	"&", "&#38;",
+	"\\", "&#92;",
+	"`", "&#96;",
+	"*", "&#42;",
+	"_", "&#95;",
+	"~", "&#126;",
+	"{", "&#123;",
+	"}", "&#125;",
+	"[", "&#91;",
+	"]", "&#93;",
+	"(", "&#40;",
+	")", "&#41;",
+	"#", "&#35;",
+	"!", "&#33;",
+	"|", "&#124;",
+	"<", "&#60;",
+	">", "&#62;",
+	"+", "&#43;",
+	"-", "&#45;",
+	".", "&#46;",
+)
+
 func escapeQQOfficePlainTextMarkdown(text string) string {
-	// QQ's Markdown renderer does not reliably honor backslash escapes. HTML
-	// numeric entities are decoded after Markdown parsing, so punctuation is
-	// displayed literally without changing copied text or adding hidden chars.
-	return strings.NewReplacer(
-		"&", "&#38;",
-		"\\", "&#92;",
-		"`", "&#96;",
-		"*", "&#42;",
-		"_", "&#95;",
-		"~", "&#126;",
-		"{", "&#123;",
-		"}", "&#125;",
-		"[", "&#91;",
-		"]", "&#93;",
-		"(", "&#40;",
-		")", "&#41;",
-		"#", "&#35;",
-		"!", "&#33;",
-		"|", "&#124;",
-		"<", "&#60;",
-		">", "&#62;",
-		"+", "&#43;",
-		"-", "&#45;",
-		".", "&#46;",
-	).Replace(text)
+	matches := qqOfficePlainTextURLRegexp.FindAllStringIndex(text, -1)
+	if len(matches) == 0 {
+		return qqOfficePlainTextMarkdownEscaper.Replace(text)
+	}
+	var builder strings.Builder
+	last := 0
+	for _, match := range matches {
+		builder.WriteString(qqOfficePlainTextMarkdownEscaper.Replace(text[last:match[0]]))
+		builder.WriteString(text[match[0]:match[1]])
+		last = match[1]
+	}
+	builder.WriteString(qqOfficePlainTextMarkdownEscaper.Replace(text[last:]))
+	return builder.String()
 }
 
 func parseQQOfficeDMSTarget(target string) (string, string, error) {

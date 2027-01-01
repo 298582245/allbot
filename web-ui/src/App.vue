@@ -1,9 +1,15 @@
 <template>
-  <router-view />
-  <div v-if="isDemoMode" class="demo-banner">AllBot 在线演示 · 使用浏览器模拟数据，刷新后恢复初始状态</div>
+  <el-config-provider :locale="zhCn">
+    <router-view />
+  </el-config-provider>
+  <div v-if="isDemoMode" class="demo-banner">
+    <span class="demo-banner-full">AllBot 在线演示 · 使用浏览器模拟数据，刷新后恢复初始状态</span>
+    <span class="demo-banner-short">在线演示 · 模拟数据</span>
+  </div>
 </template>
 
 <script setup>
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { isDemoMode } from '@/demo/mockApi'
 </script>
 
@@ -14,22 +20,35 @@ import { isDemoMode } from '@/demo/mockApi'
   bottom: 18px;
   z-index: 3000;
   max-width: calc(100vw - 36px);
-  padding: 9px 13px;
-  border: 1px solid rgba(37, 99, 235, 0.22);
-  border-radius: 8px;
-  background: rgba(239, 246, 255, 0.96);
-  color: #1d4ed8;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  padding: 6px 10px;
+  border: 1px solid var(--brand-200);
+  border-radius: var(--radius-md);
+  background: var(--brand-50);
+  color: var(--brand-700);
   font-size: 12px;
   line-height: 1.4;
   pointer-events: none;
 }
+.demo-banner-short {
+  display: none;
+}
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
+  /* 手机底部是底栏和聊天输入区，横幅改到页头下方居中，避免遮住操作区 */
   .demo-banner {
-    right: 10px;
-    bottom: 10px;
+    top: calc(var(--header-height-mobile) + 6px);
+    right: auto;
+    bottom: auto;
+    left: 50%;
     max-width: calc(100vw - 20px);
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .demo-banner-full {
+    display: none;
+  }
+  .demo-banner-short {
+    display: inline;
   }
 }
 </style>
@@ -44,8 +63,31 @@ import { isDemoMode } from '@/demo/mockApi'
 body {
   font-family: var(--font-body);
   color: var(--text-primary);
+  line-break: strict;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* ---- 统一状态点：配合短文字使用（运行中／已停止／异常） ---- */
+.status-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--text-tertiary);
+}
+.status-dot.is-success {
+  background: var(--color-success);
+}
+.status-dot.is-warning {
+  background: var(--color-warning);
+}
+.status-dot.is-danger {
+  background: var(--color-danger);
+}
+.status-dot.is-primary {
+  background: var(--brand-600);
 }
 
 h1, h2, h3, h4, h5, h6 {

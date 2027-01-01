@@ -84,8 +84,8 @@
               </div>
               <div class="card-actions">
                 <el-button size="small" type="primary" @click="openDetail(row)">详情</el-button>
-                <el-button size="small" type="warning" @click="openPointsDialog(row)">积分</el-button>
-                <el-button size="small" :type="row.disabled ? 'success' : 'danger'" :loading="statusUnionId === row.union_id" @click="toggleUserStatus(row)">{{ row.disabled ? '解封' : '封禁' }}</el-button>
+                <el-button size="small" @click="openPointsDialog(row)">调整积分</el-button>
+                <el-button size="small" :type="row.disabled ? 'success' : 'danger'" plain :loading="statusUnionId === row.union_id" @click="toggleUserStatus(row)">{{ row.disabled ? '解除封禁' : '整体封禁' }}</el-button>
               </div>
             </article>
             <el-empty v-if="!unionLoading && unionUsers.length === 0" description="暂无用户" />
@@ -148,7 +148,7 @@
       <div v-loading="detailLoading" class="detail-body">
         <section class="detail-section">
           <div class="section-head"><h3>用户信息</h3><div v-if="detailUser"><el-button type="warning" @click="openPointsDialog(detailUser)">调整积分</el-button><el-button :type="detailUser.disabled ? 'success' : 'danger'" @click="toggleUserStatus(detailUser)">{{ detailUser.disabled ? '解除封禁' : '整体封禁' }}</el-button></div></div>
-          <div v-if="detailUser" class="detail-grid"><div><span>UnionID</span><b>{{ detailUser.union_id }}</b></div><div><span>积分</span><b>{{ formatPoints(detailUser.points) }}</b></div><div><span>整体状态</span><b>{{ statusText(detailUser) }}</b></div><div><span>平台 / 账号</span><b>{{ Number(detailUser.platform_count || 0) }} / {{ accountCount(detailUser) }}</b></div><div><span>创建时间</span><b>{{ formatTime(detailUser.created_at) }}</b></div><div><span>更新时间</span><b>{{ formatTime(detailUser.updated_at) }}</b></div></div>
+          <div v-if="detailUser" class="detail-grid"><div><span>UnionID</span><b>{{ detailUser.union_id }}</b></div><div><span>平台 / 账号</span><b>{{ Number(detailUser.platform_count || 0) }} / {{ accountCount(detailUser) }}</b></div><div><span>整体状态</span><b>{{ statusText(detailUser) }}</b></div><div><span>积分</span><b>{{ formatPoints(detailUser.points) }}</b></div><div><span>创建时间</span><b>{{ formatTime(detailUser.created_at) }}</b></div><div><span>更新时间</span><b>{{ formatTime(detailUser.updated_at) }}</b></div></div>
           <div v-if="hasDuplicate(detailUser)" class="anomaly-note">检测到同一平台绑定了多个账号：{{ duplicatePlatformNames(detailUser) }}</div>
         </section>
         <section class="detail-section">
